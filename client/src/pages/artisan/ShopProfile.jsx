@@ -1,131 +1,226 @@
-
 import { useEffect, useState } from "react";
-import { useAuth } from "../../context/useAuth";
-import { updateShopProfile } from "../../services/userService";
+import { toast } from "sonner";
+import { ShieldCheck } from "lucide-react";
+
+import { getMyShopProfile, saveMyShopProfile } from "@/services/userService";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 
 function ShopProfile() {
-  const auth = useAuth();
-  const user = auth?.user;
-
   const [form, setForm] = useState({
     shopName: "",
-    speciality: "",
-    location: "",
-    description: "",
+    tagline: "",
+    specialties: "",
+    city: "",
+    state: "",
     phone: "",
+    email: "",
+    description: "",
+    story: "",
   });
-
+  const [currentImage, setCurrentImage] = useState("");
+  const [imageFile, setImageFile] = useState(null);
+  const [isPublished, setIsPublished] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
 
   useEffect(() => {
-    setForm({
-      shopName: user?.shopName || "",
-      speciality: user?.speciality || "",
-      location: user?.location || "",
-      description: user?.shopDescription || "",
-      phone: user?.phone || "",
-    });
-  }, [user]);
+    getMyShopProfile()
+      .then((res) => {
+        const p = res?.profile;
+        if (p) {
+          setForm({
+            shopName: p.shopName || "",
+            tagline: p.tagline || "",
+            specialties: Array.isArray(p.specialties)
+              ? p.specialties.join(", ")
+              : "",
+            city: p.city || "",
+            state: p.state || "",
+            phone: p.phone || "",
+            email: p.email || "",
+            description: p.description || "",
+            story: p.story || "",
+          });
+          setCurrentImage(p.profileImage || "");
+          setIsPublished(Boolean(p.isPublished));
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
 
-  const handleChange = (event) => {
-    setForm({ ...form, [event.target.name]: event.target.value });
+  const handleChange = (e) => {
+    setForm({ ...form, [e.target.name]: e.target.value });
   };
 
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    setSaving(true);
-    setMessage("");
-    setError("");
-
+  const handleSubmit = async (e) => {
+    e.preventDefault();
     try {
-      await updateShopProfile(form);
-      setMessage("Your shop profile has been updated.");
+      setSaving(true);
+      const data = new FormData();
+      Object.entries(form).forEach(([key, value]) => {
+        data.append(key, value);
+      });
+      if (imageFile) {
+        data.append("profileImage", imageFile);
+      }
+      const res = await saveMyShopProfile(data);
+      if (res?.profile) {
+        setCurrentImage(res.profile.profileImage || currentImage);
+        setIsPublished(Boolean(res.profile.isPublished));
+      }
+      toast.success("Shop profile saved and published!");
     } catch (err) {
-      setError(
-        err?.response?.data?.message || "Unable to update shop profile."
+      toast.error(
+        err?.response?.data?.message || "Unable to save shop profile."
       );
     } finally {
       setSaving(false);
     }
   };
 
+  if (loading) return <Skeleton className="h-96 max-w-3xl" />;
+
   return (
-    <div className="dashboard-page">
-      <div className="dashboard-heading">
+    <div className="max-w-3xl space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <span className="eyebrow">YOUR BRAND</span>
-          <h1>Shop Profile</h1>
-          <p>Introduce your craft and your shop to customers.</p>
+          <span className="font-montserrat text-[10px] font-semibold uppercase tracking-[0.2em] text-[#B85A3A]">
+            Public Storefront
+          </span>
+          <h1 className="mt-1 font-cormorant text-4xl font-semibold text-[#1E3557]">
+            Studio Profile
+          </h1>
+          <p className="mt-1 text-sm text-[#1E3557]/75">
+            Introduce your studio, craft specialization, and story to customers.
+          </p>
         </div>
+
+        <Badge variant={isPublished ? "brass" : "secondary"}>
+          <ShieldCheck className="h-3.5 w-3.5" />
+          {isPublished ? "Published on Storefront" : "Draft"}
+        </Badge>
       </div>
 
-      <form className="artisan-form" onSubmit={handleSubmit}>
-        {message && <p className="form-success">{message}</p>}
-        {error && <p className="form-error">{error}</p>}
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-5 rounded-md border border-[#1E3557]/12 bg-[#EFE5D3]/60 p-6 sm:p-8"
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="shopName">Studio / Shop Name *</Label>
+            <Input
+              id="shopName"
+              name="shopName"
+              value={form.shopName}
+              onChange={handleChange}
+              required
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="tagline">Short Tagline</Label>
+            <Input
+              id="tagline"
+              name="tagline"
+              value={form.tagline}
+              onChange={handleChange}
+              placeholder="e.g. Earthbound Pottery & Carved Wood"
+            />
+          </div>
+        </div>
 
-        <label>
-          Shop Name
-          <input
-            name="shopName"
-            value={form.shopName}
+        <div className="space-y-1.5">
+          <Label htmlFor="specialties">
+            Craft Specializations (comma-separated)
+          </Label>
+          <Input
+            id="specialties"
+            name="specialties"
+            value={form.specialties}
             onChange={handleChange}
-            placeholder="Your shop name"
-            required
+            placeholder="Pottery & Ceramics, Terracotta Planters"
           />
-        </label>
+        </div>
 
-        <label>
-          Speciality
-          <input
-            name="speciality"
-            value={form.speciality}
-            onChange={handleChange}
-            placeholder="Example: Handmade pottery"
-            required
-          />
-        </label>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="city">City</Label>
+            <Input
+              id="city"
+              name="city"
+              value={form.city}
+              onChange={handleChange}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="state">State</Label>
+            <Input
+              id="state"
+              name="state"
+              value={form.state}
+              onChange={handleChange}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="phone">Contact Phone</Label>
+            <Input
+              id="phone"
+              name="phone"
+              value={form.phone}
+              onChange={handleChange}
+            />
+          </div>
+        </div>
 
-        <label>
-          Location
-          <input
-            name="location"
-            value={form.location}
-            onChange={handleChange}
-            placeholder="City, State"
-          />
-        </label>
-
-        <label>
-          Contact Number
-          <input
-            name="phone"
-            type="tel"
-            value={form.phone}
-            onChange={handleChange}
-            placeholder="Your contact number"
-          />
-        </label>
-
-        <label>
-          About Your Shop
-          <textarea
+        <div className="space-y-1.5">
+          <Label htmlFor="description">Short Introduction *</Label>
+          <Textarea
+            id="description"
             name="description"
-            rows="5"
+            rows={3}
             value={form.description}
             onChange={handleChange}
-            placeholder="Tell customers about your craft..."
+            required
           />
-        </label>
+        </div>
 
-        <button
-          type="submit"
-          className="craftora-button btn-primary"
-          disabled={saving}
-        >
-          {saving ? "Saving..." : "Save Shop Profile"}
-        </button>
+        <div className="space-y-1.5">
+          <Label htmlFor="story">Studio Craft Story</Label>
+          <Textarea
+            id="story"
+            name="story"
+            rows={4}
+            value={form.story}
+            onChange={handleChange}
+            placeholder="Share how your studio began and your creative process..."
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="profileImage">Studio Portrait / Image</Label>
+          {currentImage && (
+            <img
+              src={currentImage}
+              alt="Studio portrait"
+              className="h-24 w-24 rounded-sm object-cover border border-[#1E3557]/15"
+            />
+          )}
+          <Input
+            id="profileImage"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(e) => setImageFile(e.target.files?.[0] || null)}
+          />
+        </div>
+
+        <Button type="submit" size="lg" disabled={saving}>
+          {saving ? "Saving..." : "Save Studio Profile"}
+        </Button>
       </form>
     </div>
   );

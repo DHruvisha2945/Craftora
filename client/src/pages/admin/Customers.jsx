@@ -1,74 +1,98 @@
-
 import { useEffect, useState } from "react";
-import { getAllUsers } from "../../services/userService";
-import { formatDate } from "../../utils/formatDate";
-import Loader from "../../components/common/Loader";
+import { toast } from "sonner";
+import { Search } from "lucide-react";
+
+import { getAdminCustomers } from "@/services/userService";
+import { formatDate } from "@/utils/formatDate";
+import { formatPrice } from "@/utils/formatPrice";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 function Customers() {
   const [customers, setCustomers] = useState([]);
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
   useEffect(() => {
-    const loadCustomers = async () => {
-      try {
-        const response = await getAllUsers();
-        const data = response?.data?.users || response?.data || response;
-        const users = Array.isArray(data) ? data : [];
-
-        setCustomers(
-          users.filter((user) => String(user.role).toLowerCase() === "customer")
-        );
-      } catch (err) {
-        setError(err?.response?.data?.message || "Unable to load customers.");
-      } finally {
-        setLoading(false);
-      }
+    let active = true;
+    setLoading(true);
+    getAdminCustomers(search)
+      .then((res) => {
+        if (active) setCustomers(res?.customers || []);
+      })
+      .catch(() => toast.error("Unable to load customers."))
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
     };
-
-    loadCustomers();
-  }, []);
-
-  if (loading) return <Loader message="Loading customers..." />;
+  }, [search]);
 
   return (
-    <div className="dashboard-page">
-      <div className="dashboard-heading">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <span className="eyebrow">USER MANAGEMENT</span>
-          <h1>Customers</h1>
-          <p>View the customers registered on Craftora.</p>
+          <span className="font-montserrat text-[10px] font-semibold uppercase tracking-[0.2em] text-[#B85A3A]">
+            User Management
+          </span>
+          <h1 className="mt-1 font-cormorant text-4xl font-semibold text-[#1E3557]">
+            Customers ({customers.length})
+          </h1>
+        </div>
+
+        <div className="relative w-full max-w-xs">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#1E3557]/55" />
+          <Input
+            placeholder="Search by name or email..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-9"
+          />
         </div>
       </div>
 
-      {error && <p className="form-error">{error}</p>}
-
-      <div className="admin-table-wrap">
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Email</th>
-              <th>Phone</th>
-              <th>Joined</th>
-            </tr>
-          </thead>
-          <tbody>
-            {customers.map((customer) => (
-              <tr key={customer._id || customer.id}>
-                <td>{customer.name || customer.fullName || "—"}</td>
-                <td>{customer.email || "—"}</td>
-                <td>{customer.phone || "—"}</td>
-                <td>{formatDate(customer.createdAt)}</td>
-              </tr>
+      {loading ? (
+        <Skeleton className="h-64 w-full" />
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>Email</TableHead>
+              <TableHead>Orders</TableHead>
+              <TableHead>Total Spent</TableHead>
+              <TableHead>Joined</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {customers.map((c) => (
+              <TableRow key={c._id}>
+                <TableCell className="font-medium">{c.name}</TableCell>
+                <TableCell>{c.email}</TableCell>
+                <TableCell>{c.orderCount ?? 0}</TableCell>
+                <TableCell>{formatPrice(c.totalSpent ?? 0)}</TableCell>
+                <TableCell>{formatDate(c.createdAt)}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
-
-        {customers.length === 0 && (
-          <p className="table-empty">No customers found.</p>
-        )}
-      </div>
+            {customers.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={5} className="text-center text-[#1E3557]/65">
+                  No customers found.
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      )}
     </div>
   );
 }

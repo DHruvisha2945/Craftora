@@ -1,99 +1,144 @@
-
 import { useEffect, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import {
-  getProducts,
-  deleteProduct,
-} from "../../services/productService";
-import { formatPrice } from "../../utils/formatPrice";
-import Loader from "../../components/common/Loader";
+  getAdminProducts,
+  updateAdminProductStatus,
+} from "@/services/userService";
+import { formatPrice } from "@/utils/formatPrice";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 function Products() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  const loadProducts = async () => {
-    try {
-      const response = await getProducts();
-      const data = response?.data?.products || response?.data || response;
-      setProducts(Array.isArray(data) ? data : []);
-    } catch (err) {
-      setError(err?.response?.data?.message || "Unable to load products.");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [updatingId, setUpdatingId] = useState("");
 
   useEffect(() => {
-    loadProducts();
+    getAdminProducts()
+      .then((res) => setProducts(res?.products || []))
+      .catch(() => toast.error("Unable to load products."))
+      .finally(() => setLoading(false));
   }, []);
 
-  const handleDelete = async (id) => {
-    if (!window.confirm("Delete this product from Craftora?")) return;
-
+  const toggleProductStatus = async (product) => {
+    const nextActive = !product.isActive;
     try {
-      await deleteProduct(id);
-      setProducts((current) =>
-        current.filter((product) => (product._id || product.id) !== id)
+      setUpdatingId(product._id);
+      await updateAdminProductStatus(product._id, nextActive);
+      setProducts((prev) =>
+        prev.map((p) =>
+          p._id === product._id ? { ...p, isActive: nextActive } : p
+        )
+      );
+      toast.success(
+        `Product ${nextActive ? "activated" : "deactivated"} successfully.`
       );
     } catch (err) {
-      setError(err?.response?.data?.message || "Unable to delete product.");
+      toast.error(
+        err?.response?.data?.message || "Unable to update product status."
+      );
+    } finally {
+      setUpdatingId("");
     }
   };
 
-  if (loading) return <Loader message="Loading marketplace products..." />;
-
   return (
-    <div className="dashboard-page">
-      <div className="dashboard-heading">
-        <div>
-          <span className="eyebrow">MARKETPLACE MANAGEMENT</span>
-          <h1>Products</h1>
-          <p>Review and manage products listed by artisans.</p>
-        </div>
+    <div className="space-y-6">
+      <div>
+        <span className="font-montserrat text-[10px] font-semibold uppercase tracking-[0.2em] text-[#B85A3A]">
+          Catalog Oversight
+        </span>
+        <h1 className="mt-1 font-cormorant text-4xl font-semibold text-[#1E3557]">
+          Marketplace Products ({products.length})
+        </h1>
       </div>
 
-      {error && <p className="form-error">{error}</p>}
-
-      <div className="admin-table-wrap">
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th>Product</th>
-              <th>Category</th>
-              <th>Price</th>
-              <th>Stock</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {products.map((product) => {
-              const id = product._id || product.id;
-              return (
-                <tr key={id}>
-                  <td>{product.name || product.title || "—"}</td>
-                  <td>{product.category || "—"}</td>
-                  <td>{formatPrice(product.price)}</td>
-                  <td>{product.stock ?? product.quantity ?? 0}</td>
-                  <td>
-                    <button
-                      className="admin-delete-button"
-                      onClick={() => handleDelete(id)}
-                    >
-                      <Trash2 size={16} /> Delete
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-
-        {products.length === 0 && (
-          <p className="table-empty">No products found.</p>
-        )}
-      </div>
+      {loading ? (
+        <Skeleton className="h-64 w-full" />
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Product</TableHead>
+              <TableHead>Category</TableHead>
+              <TableHead>Artisan</TableHead>
+              <TableHead>Price</TableHead>
+              <TableHead>Stock</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="text-right">Action</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {products.map((product) => (
+              <TableRow key={product._id}>
+                <TableCell className="font-medium">{product.name}</TableCell>
+                <TableCell>{product.category?.name || "—"}</TableCell>
+                <TableCell>{product.artisan?.name || "—"}</TableCell>
+                <TableCell>{formatPrice(product.price)}</TableCell>
+                <TableCell>{product.stock ?? 0}</TableCell>
+                <TableCell>
+                  <Badge variant={product.isActive ? "brass" : "destructive"}>
+                    {product.isActive ? "Active" : "Inactive"}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-right">
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button
+                        size="sm"
+                        variant={product.isActive ? "destructive" : "default"}
+                        disabled={updatingId === product._id}
+                      >
+                        {product.isActive ? "Deactivate" : "Activate"}
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>
+                          {product.isActive ? "Deactivate" : "Activate"} product?
+                        </AlertDialogTitle>
+                        <AlertDialogDescription>
+                          {product.isActive
+                            ? `"${product.name}" will be hidden from customers.`
+                            : `"${product.name}" will become visible in the marketplace.`}
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                          onClick={() => toggleProductStatus(product)}
+                        >
+                          Confirm
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
     </div>
   );
 }

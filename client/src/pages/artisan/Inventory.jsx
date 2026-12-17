@@ -1,119 +1,130 @@
-
 import { useEffect, useState } from "react";
-import { getMyProducts, updateProduct } from "../../services/productService";
+import { toast } from "sonner";
 import { Package } from "lucide-react";
-import Loader from "../../components/common/Loader";
+
+import { getMyProducts, updateProductStock } from "@/services/productService";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 function Inventory() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [savingId, setSavingId] = useState("");
 
   useEffect(() => {
-    const loadInventory = async () => {
-      try {
-        const response = await getMyProducts();
-        const data = response?.data?.products || response?.data || response;
-        setProducts(Array.isArray(data) ? data : []);
-      } catch (err) {
-        setError(err?.response?.data?.message || "Unable to load inventory.");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadInventory();
+    getMyProducts()
+      .then((res) => setProducts(res?.products || []))
+      .catch(() => toast.error("Unable to load inventory."))
+      .finally(() => setLoading(false));
   }, []);
 
   const changeStock = (id, value) => {
     setProducts((current) =>
-      current.map((product) =>
-        (product._id || product.id) === id
-          ? { ...product, stock: value }
-          : product
-      )
+      current.map((p) => (p._id === id ? { ...p, stock: value } : p))
     );
   };
 
   const saveStock = async (product) => {
-    const id = product._id || product.id;
+    const stockVal = Number(product.stock);
+    if (!Number.isInteger(stockVal) || stockVal < 0) {
+      toast.error("Stock must be a non-negative whole number.");
+      return;
+    }
 
     try {
-      setSavingId(id);
-      await updateProduct(id, {
-        stock: Number(product.stock ?? product.quantity ?? 0),
-      });
+      setSavingId(product._id);
+      await updateProductStock(product._id, stockVal);
+      toast.success(`Stock updated for "${product.name}".`);
     } catch (err) {
-      setError(err?.response?.data?.message || "Unable to update stock.");
+      toast.error(err?.response?.data?.message || "Unable to update stock.");
     } finally {
       setSavingId("");
     }
   };
 
-  if (loading) return <Loader message="Loading inventory..." />;
-
   return (
-    <div className="dashboard-page">
-      <div className="dashboard-heading">
-        <div>
-          <span className="eyebrow">SHOP MANAGEMENT</span>
-          <h1>Inventory</h1>
-          <p>Keep track of the stock available in your shop.</p>
-        </div>
+    <div className="space-y-6">
+      <div>
+        <span className="font-montserrat text-[10px] font-semibold uppercase tracking-[0.2em] text-[#B85A3A]">
+          Studio Inventory
+        </span>
+        <h1 className="mt-1 font-cormorant text-4xl font-semibold text-[#1E3557]">
+          Inventory Management
+        </h1>
+        <p className="mt-1 text-sm text-[#1E3557]/75">
+          Adjust available quantities for your handmade listings.
+        </p>
       </div>
 
-      {error && <p className="form-error">{error}</p>}
-
-      {products.length === 0 ? (
-        <div className="empty-state">
-          <Package size={40} />
-          <h2>No inventory available</h2>
-          <p>Add products to start managing your stock.</p>
+      {loading ? (
+        <Skeleton className="h-64 w-full" />
+      ) : products.length === 0 ? (
+        <div className="rounded-md border border-[#1E3557]/12 bg-[#EFE5D3] p-12 text-center">
+          <Package className="mx-auto h-10 w-10 text-[#1E3557]/40" />
+          <h2 className="mt-4 font-cormorant text-2xl text-[#1E3557]">
+            No products in inventory
+          </h2>
         </div>
       ) : (
-        <div className="inventory-table-wrap">
-          <table className="inventory-table">
-            <thead>
-              <tr>
-                <th>Product</th>
-                <th>Category</th>
-                <th>Available Stock</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {products.map((product) => {
-                const id = product._id || product.id;
-                return (
-                  <tr key={id}>
-                    <td>{product.name || product.title}</td>
-                    <td>{product.category || "—"}</td>
-                    <td>
-                      <input
-                        type="number"
-                        min="0"
-                        value={product.stock ?? product.quantity ?? 0}
-                        onChange={(event) =>
-                          changeStock(id, event.target.value)
-                        }
-                      />
-                    </td>
-                    <td>
-                      <button
-                        className="inventory-save"
-                        onClick={() => saveStock(product)}
-                        disabled={savingId === id}
-                      >
-                        {savingId === id ? "Saving..." : "Save"}
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Product</TableHead>
+              <TableHead>Category</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Stock</TableHead>
+              <TableHead className="text-right">Action</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {products.map((product) => {
+              const stockNum = Number(product.stock ?? 0);
+              return (
+                <TableRow key={product._id}>
+                  <TableCell className="font-medium">{product.name}</TableCell>
+                  <TableCell>{product.category?.name || "—"}</TableCell>
+                  <TableCell>
+                    {stockNum === 0 ? (
+                      <Badge variant="destructive">Out of Stock</Badge>
+                    ) : stockNum <= 5 ? (
+                      <Badge variant="brass">Low Stock</Badge>
+                    ) : (
+                      <Badge variant="secondary">In Stock</Badge>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      type="number"
+                      min="0"
+                      value={product.stock ?? 0}
+                      onChange={(e) => changeStock(product._id, e.target.value)}
+                      className="w-24"
+                    />
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button
+                      size="sm"
+                      onClick={() => saveStock(product)}
+                      disabled={savingId === product._id}
+                    >
+                      {savingId === product._id ? "Saving..." : "Save"}
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
       )}
     </div>
   );
