@@ -3,10 +3,13 @@
 ========================================= */
 
 :root {
-  --warm-alabaster: #F7F1E5;`r`n  --soft-parchment: #EFE5D3;`r`n  --terracotta-clay: #B85A3A;`r`n  --burnt-sienna: #964428;
+  --warm-alabaster: #F7F1E5;
+  --soft-parchment: #EFE5D3;
+  --terracotta-clay: #B85A3A;
+  --burnt-sienna: #964428;
   --deep-indigo: #1E3557;
   --charcoal-espresso: #1E3557;
-  --antique-brass: #B85A3A;
+  --antique-brass: #C59B27;
 }
 
 /* COMMON */
@@ -3267,7 +3270,7 @@
   overflow: hidden;
   background:
     linear-gradient(0deg, rgba(30, 53, 87, .88), rgba(30, 53, 87, .12)),
-    url("/images/auth/craftora-auth.jpg") center/cover no-repeat,
+    url("/images/stories/craftora-story.jpg") center/cover no-repeat,
     var(--deep-indigo);
 }
 
