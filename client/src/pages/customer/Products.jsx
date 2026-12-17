@@ -65,15 +65,6 @@ function Products({ isSearchPage = false }) {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   useEffect(() => {
-    setLocalSearch(searchTerm);
-  }, [searchTerm]);
-
-  useEffect(() => {
-    setLocalMinPrice(minPrice);
-    setLocalMaxPrice(maxPrice);
-  }, [minPrice, maxPrice]);
-
-  useEffect(() => {
     let active = true;
     getPublicShops()
       .then((res) => {
@@ -87,7 +78,6 @@ function Products({ isSearchPage = false }) {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
 
     const load = async () => {
       try {

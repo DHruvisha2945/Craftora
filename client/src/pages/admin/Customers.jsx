@@ -23,15 +23,17 @@ function Customers() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    getAdminCustomers(search)
-      .then((res) => {
+    const loadCustomers = async () => {
+      try {
+        const res = await getAdminCustomers(search);
         if (active) setCustomers(res?.customers || []);
-      })
-      .catch(() => toast.error("Unable to load customers."))
-      .finally(() => {
+      } catch {
+        if (active) toast.error("Unable to load customers.");
+      } finally {
         if (active) setLoading(false);
-      });
+      }
+    };
+    loadCustomers();
     return () => {
       active = false;
     };

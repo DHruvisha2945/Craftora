@@ -17,7 +17,6 @@ function ArtisanProfile() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
 
     getPublicShopDetails(id)
       .then((res) => {

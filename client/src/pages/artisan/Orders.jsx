@@ -62,7 +62,24 @@ function Orders() {
   };
 
   useEffect(() => {
-    loadOrders();
+    let active = true;
+    getArtisanOrders()
+      .then((res) => {
+        if (active) setOrders(res?.orders || []);
+      })
+      .catch((err) => {
+        if (active) {
+          toast.error(
+            err?.response?.data?.message || "Unable to load studio orders."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleStatusUpdate = async (orderId, nextStatus, reason = "") => {

@@ -61,9 +61,6 @@ function ProductDetails() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setSelectedImage(0);
-    setQuantity(1);
 
     const loadProduct = async () => {
       try {
@@ -72,6 +69,8 @@ function ProductDetails() {
           setProduct(res?.product || null);
           setArtisanShop(res?.artisanShop || null);
           setRelatedProducts(res?.relatedProducts || []);
+          setSelectedImage(0);
+          setQuantity(1);
           setError("");
         }
       } catch (err) {

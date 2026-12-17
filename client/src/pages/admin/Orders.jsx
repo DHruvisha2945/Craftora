@@ -33,11 +33,11 @@ function Orders() {
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState("");
 
-  const loadOrders = async () => {
+  const loadOrders = async (filterVal = statusFilter) => {
     try {
       setLoading(true);
       const res = await getAllOrders({
-        status: statusFilter === "all" ? "" : statusFilter,
+        status: filterVal === "all" ? "" : filterVal,
         limit: 50,
       });
       setOrders(res?.orders || []);
@@ -49,7 +49,23 @@ function Orders() {
   };
 
   useEffect(() => {
-    loadOrders();
+    let active = true;
+    getAllOrders({
+      status: statusFilter === "all" ? "" : statusFilter,
+      limit: 50,
+    })
+      .then((res) => {
+        if (active) setOrders(res?.orders || []);
+      })
+      .catch(() => {
+        if (active) toast.error("Unable to load orders.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [statusFilter]);
 
   const handleMarkPaid = async (orderId) => {

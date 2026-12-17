@@ -85,23 +85,28 @@ function OrderDetails() {
   const [error, setError] = useState("");
   const [cancelling, setCancelling] = useState(false);
 
-  const loadOrder = async () => {
-    try {
-      setLoading(true);
-      const res = await getOrderById(id);
-      setOrder(res?.order || null);
-      setError("");
-    } catch (err) {
-      setError(
-        err?.response?.data?.message || "Unable to load order details."
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    loadOrder();
+    let active = true;
+    getOrderById(id)
+      .then((res) => {
+        if (active) {
+          setOrder(res?.order || null);
+          setError("");
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err?.response?.data?.message || "Unable to load order details."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [id]);
 
   const handleCancel = async () => {

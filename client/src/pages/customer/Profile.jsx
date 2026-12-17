@@ -51,10 +51,6 @@ function Profile() {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
 
-  useEffect(() => {
-    setName(user?.name || "");
-  }, [user]);
-
   const loadAddresses = async () => {
     try {
       const res = await getMyAddresses();
@@ -75,8 +71,23 @@ function Profile() {
   };
 
   useEffect(() => {
-    loadAddresses();
-    loadNotifications();
+    let active = true;
+    getMyAddresses()
+      .then((res) => {
+        if (active) setAddresses(res?.addresses || []);
+      })
+      .catch(() => {});
+    getNotifications({ limit: 20 })
+      .then((res) => {
+        if (active) {
+          setNotifications(res?.notifications || []);
+          setUnreadCount(res?.unreadCount || 0);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleProfileSave = async (e) => {
