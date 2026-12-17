@@ -1,4 +1,3 @@
-
 const express = require("express");
 const router = express.Router();
 
@@ -10,16 +9,15 @@ const {
 
 const {
   getMyProfile,
-  updateMyProfile
+  updateMyProfile,
+  changePassword
 } = require("../controllers/userController");
 
-// View my profile
 router.get("/profile", protect, getMyProfile);
-
-// Update my profile
 router.patch("/profile", protect, updateMyProfile);
+router.put("/profile", protect, updateMyProfile);
+router.patch("/change-password", protect, changePassword);
 
-// Artisan access test
 router.get(
   "/artisan-test",
   protect,
@@ -32,7 +30,6 @@ router.get(
   }
 );
 
-// Admin access test
 router.get(
   "/admin-test",
   protect,
@@ -45,7 +42,6 @@ router.get(
   }
 );
 
-// Approved artisan access test
 router.get(
   "/approved-artisan-test",
   protect,

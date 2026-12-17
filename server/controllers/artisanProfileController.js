@@ -1,10 +1,9 @@
-
 const ArtisanProfile = require("../models/artisanProfileModel");
+const { uploadImage } = require("../services/imageUploadService");
 
 // CREATE OR UPDATE MY SHOP PROFILE
 const saveMyShopProfile = async (req, res) => {
   try {
-    // Verify approved artisan
     if (
       req.user.role !== "artisan" ||
       req.user.artisanStatus !== "approved"
@@ -17,7 +16,9 @@ const saveMyShopProfile = async (req, res) => {
 
     const {
       shopName,
+      tagline,
       description,
+      story,
       profileImage,
       bannerImage,
       phone,
@@ -25,7 +26,8 @@ const saveMyShopProfile = async (req, res) => {
       city,
       state,
       country,
-      specialties
+      specialties,
+      isPublished
     } = req.body;
 
     if (
@@ -36,28 +38,26 @@ const saveMyShopProfile = async (req, res) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: "Shop name and description are required"
+        message: "Shop name and introduction are required"
       });
     }
 
-    if (
-      specialties !== undefined &&
-      (!Array.isArray(specialties) ||
-        !specialties.every(item => typeof item === "string"))
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Specialties must be an array of strings"
-      });
+    let parsedSpecialties = specialties;
+    if (typeof specialties === "string") {
+      parsedSpecialties = specialties
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
     }
 
     if (
-      email !== undefined &&
-      typeof email !== "string"
+      parsedSpecialties !== undefined &&
+      (!Array.isArray(parsedSpecialties) ||
+        !parsedSpecialties.every((item) => typeof item === "string"))
     ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid email"
+        message: "Specialties must be a list of craft areas"
       });
     }
 
@@ -66,25 +66,45 @@ const saveMyShopProfile = async (req, res) => {
       description: description.trim()
     };
 
+    if (typeof tagline === "string") profileData.tagline = tagline.trim();
+    if (typeof story === "string") profileData.story = story.trim();
+
+    if (req.file) {
+      const uploaded = await uploadImage(req.file, "craftora/artisans");
+      profileData.profileImage = uploaded.url;
+    } else if (typeof profileImage === "string" && profileImage.trim()) {
+      profileData.profileImage = profileImage.trim();
+    }
+
+    if (typeof bannerImage === "string" && bannerImage.trim()) {
+      profileData.bannerImage = bannerImage.trim();
+    }
+
     const optionalFields = {
-      profileImage,
-      bannerImage,
       phone,
       email,
       city,
       state,
-      country,
-      specialties
+      country
     };
 
     Object.entries(optionalFields).forEach(([key, value]) => {
-      if (value !== undefined) {
+      if (typeof value === "string") {
         profileData[key] =
-          key === "email" && typeof value === "string"
-            ? value.trim().toLowerCase()
-            : value;
+          key === "email" ? value.trim().toLowerCase() : value.trim();
       }
     });
+
+    if (parsedSpecialties !== undefined) {
+      profileData.specialties = parsedSpecialties;
+    }
+
+    if (isPublished !== undefined) {
+      profileData.isPublished = isPublished === true || isPublished === "true";
+    } else {
+      // Auto-publish shop when an approved artisan saves their studio profile
+      profileData.isPublished = true;
+    }
 
     const profile = await ArtisanProfile.findOneAndUpdate(
       { artisan: req.user._id },
@@ -105,7 +125,6 @@ const saveMyShopProfile = async (req, res) => {
       message: "Shop profile saved successfully",
       profile
     });
-
   } catch (error) {
     console.error("Save shop profile error:", error);
 
@@ -115,7 +134,6 @@ const saveMyShopProfile = async (req, res) => {
     });
   }
 };
-
 
 // GET MY SHOP PROFILE
 const getMyShopProfile = async (req, res) => {
@@ -135,9 +153,9 @@ const getMyShopProfile = async (req, res) => {
     });
 
     if (!profile) {
-      return res.status(404).json({
-        success: false,
-        message: "Shop profile not found. Please create one."
+      return res.status(200).json({
+        success: true,
+        profile: null
       });
     }
 
@@ -145,7 +163,6 @@ const getMyShopProfile = async (req, res) => {
       success: true,
       profile
     });
-
   } catch (error) {
     console.error("Get shop profile error:", error);
 
@@ -155,7 +172,6 @@ const getMyShopProfile = async (req, res) => {
     });
   }
 };
-
 
 module.exports = {
   saveMyShopProfile,

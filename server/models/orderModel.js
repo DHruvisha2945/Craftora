@@ -1,7 +1,15 @@
-
 const mongoose = require("mongoose");
 
-// 1. INDIVIDUAL PRODUCT DETAILS INSIDE AN ORDER
+const ORDER_STATUSES = [
+  "pending",
+  "confirmed",
+  "processing",
+  "shipped",
+  "delivered",
+  "cancelled"
+];
+
+// 1. INDIVIDUAL PRODUCT DETAILS INSIDE AN ORDER (SUPPORTS MULTI-ARTISAN FULFILLMENT)
 const orderItemSchema = new mongoose.Schema(
   {
     product: {
@@ -14,6 +22,12 @@ const orderItemSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true
+    },
+
+    artisanName: {
+      type: String,
+      default: "",
+      trim: true
     },
 
     productName: {
@@ -47,11 +61,27 @@ const orderItemSchema = new mongoose.Schema(
       type: Number,
       required: true,
       min: 0
+    },
+
+    itemStatus: {
+      type: String,
+      enum: ORDER_STATUSES,
+      default: "pending"
+    },
+
+    cancellationReason: {
+      type: String,
+      default: "",
+      trim: true
+    },
+
+    statusUpdatedAt: {
+      type: Date,
+      default: Date.now
     }
   },
-  { _id: false }
+  { _id: true }
 );
-
 
 // 2. DELIVERY ADDRESS SNAPSHOT
 const deliveryAddressSchema = new mongoose.Schema(
@@ -107,14 +137,37 @@ const deliveryAddressSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const statusHistorySchema = new mongoose.Schema(
+  {
+    status: {
+      type: String,
+      enum: ORDER_STATUSES,
+      required: true
+    },
+    note: {
+      type: String,
+      default: "",
+      trim: true
+    },
+    updatedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null
+    },
+    timestamp: {
+      type: Date,
+      default: Date.now
+    }
+  },
+  { _id: false }
+);
 
-// 3. MAIN ORDER SCHEMA
+// 3. MAIN UNIFIED ORDER SCHEMA
 const orderSchema = new mongoose.Schema(
   {
-    // Groups orders created from one checkout
     checkoutGroupId: {
       type: String,
-      required: true,
+      default: "",
       index: true
     },
 
@@ -126,13 +179,6 @@ const orderSchema = new mongoose.Schema(
     },
 
     customer: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: true
-    },
-
-    // One order belongs to one artisan
-    artisan: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true
@@ -164,7 +210,6 @@ const orderSchema = new mongoose.Schema(
       min: 0
     },
 
-    // Discount module is deferred
     discount: {
       type: Number,
       default: 0,
@@ -177,7 +222,6 @@ const orderSchema = new mongoose.Schema(
       min: 0
     },
 
-    // PAYMENT DETAILS
     paymentMethod: {
       type: String,
       enum: ["cod", "razorpay"],
@@ -190,19 +234,10 @@ const orderSchema = new mongoose.Schema(
       default: "pending"
     },
 
-    // ORDER STATUS
     orderStatus: {
       type: String,
-      enum: [
-        "placed",
-        "confirmed",
-        "processing",
-        "shipped",
-        "delivered",
-        "cancelled",
-        "rejected"
-      ],
-      default: "placed"
+      enum: ORDER_STATUSES,
+      default: "pending"
     },
 
     cancellationReason: {
@@ -211,18 +246,20 @@ const orderSchema = new mongoose.Schema(
       trim: true
     },
 
-    // Optional payment reference for Razorpay
+    statusHistory: {
+      type: [statusHistorySchema],
+      default: []
+    },
+
     paymentDetails: {
       razorpayOrderId: {
         type: String,
         default: ""
       },
-
       razorpayPaymentId: {
         type: String,
         default: ""
       },
-
       razorpaySignature: {
         type: String,
         default: ""
@@ -234,35 +271,11 @@ const orderSchema = new mongoose.Schema(
   }
 );
 
+orderSchema.index({ customer: 1, createdAt: -1 });
+orderSchema.index({ "items.artisan": 1, createdAt: -1 });
+orderSchema.index({ orderStatus: 1, createdAt: -1 });
 
-// 4. DATABASE INDEXES
-
-// Customer order history
-orderSchema.index({
-  customer: 1,
-  createdAt: -1
-});
-
-// Artisan order management
-orderSchema.index({
-  artisan: 1,
-  createdAt: -1
-});
-
-// Orders created in one checkout
-orderSchema.index({
-  checkoutGroupId: 1,
-  customer: 1
-});
-
-// Admin order management
-orderSchema.index({
-  orderStatus: 1,
-  createdAt: -1
-});
-
-
-// 5. CREATE MODEL
 const Order = mongoose.model("Order", orderSchema);
 
 module.exports = Order;
+module.exports.ORDER_STATUSES = ORDER_STATUSES;

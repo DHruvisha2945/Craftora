@@ -1,22 +1,18 @@
-
 const express = require("express");
 const router = express.Router();
 
 const { protect } = require("../middleware/authMiddleware");
-const { authorizeRoles } = require("../middleware/roleMiddleware");
+const { requireApprovedArtisan } = require("../middleware/artisanMiddleware");
+const upload = require("../middleware/uploadMiddleware");
 
 const {
   saveMyShopProfile,
   getMyShopProfile
 } = require("../controllers/artisanProfileController");
 
-// All routes require artisan login
-router.use(protect, authorizeRoles("artisan"));
+router.use(protect, requireApprovedArtisan);
 
-// Create or update my shop profile
-router.put("/my-shop", saveMyShopProfile);
-
-// View my shop profile
+router.put("/my-shop", upload.single("profileImage"), saveMyShopProfile);
 router.get("/my-shop", getMyShopProfile);
 
 module.exports = router;

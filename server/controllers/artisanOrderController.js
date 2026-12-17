@@ -1,27 +1,142 @@
-
 const mongoose = require("mongoose");
 
 const Order = require("../models/orderModel");
 const Product = require("../models/productModel");
-
+const ArtisanProfile = require("../models/artisanProfileModel");
 const createNotification = require("../services/notificationService");
+const { deriveOrderStatus } = require("../services/orderStatusService");
 
+// Filter order items to ONLY those belonging to this artisan
+const projectOrderForArtisan = (orderDoc, artisanId) => {
+  const order = orderDoc.toObject ? orderDoc.toObject() : orderDoc;
+  const artisanItems = (order.items || []).filter(
+    (item) => String(item.artisan?._id || item.artisan) === String(artisanId)
+  );
 
-// GET ALL ORDERS FOR LOGGED-IN ARTISAN
+  const artisanSubtotal = artisanItems.reduce(
+    (sum, item) => sum + Number(item.itemTotal || 0),
+    0
+  );
+
+  const itemStatuses = artisanItems.map((i) => i.itemStatus || "pending");
+  let artisanFulfillmentStatus = "pending";
+  if (itemStatuses.length > 0) {
+    if (itemStatuses.every((s) => s === "cancelled")) {
+      artisanFulfillmentStatus = "cancelled";
+    } else if (itemStatuses.every((s) => s === "delivered" || s === "cancelled")) {
+      artisanFulfillmentStatus = "delivered";
+    } else if (itemStatuses.some((s) => s === "shipped")) {
+      artisanFulfillmentStatus = "shipped";
+    } else if (itemStatuses.some((s) => s === "processing")) {
+      artisanFulfillmentStatus = "processing";
+    } else if (itemStatuses.some((s) => s === "confirmed")) {
+      artisanFulfillmentStatus = "confirmed";
+    }
+  }
+
+  return {
+    _id: order._id,
+    orderNumber: order.orderNumber,
+    customer: order.customer,
+    deliveryAddress: order.deliveryAddress,
+    paymentMethod: order.paymentMethod,
+    paymentStatus: order.paymentStatus,
+    orderStatus: artisanFulfillmentStatus,
+    overallOrderStatus: order.orderStatus,
+    items: artisanItems,
+    artisanSubtotal,
+    totalAmount: artisanSubtotal,
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt
+  };
+};
+
+// GET ARTISAN DASHBOARD STATS (REAL DB DATA)
+const getArtisanDashboardStats = async (req, res) => {
+  try {
+    const artisanId = req.user._id;
+
+    const [products, orders, shopProfile] = await Promise.all([
+      Product.find({ artisan: artisanId }).select("stock isActive"),
+      Order.find({ "items.artisan": artisanId })
+        .populate("customer", "name email")
+        .sort({ createdAt: -1 }),
+      ArtisanProfile.findOne({ artisan: artisanId }).select(
+        "shopName isPublished"
+      )
+    ]);
+
+    const totalProducts = products.length;
+    const activeProducts = products.filter((p) => p.isActive).length;
+    const outOfStockCount = products.filter((p) => p.stock === 0).length;
+    const lowStockCount = products.filter(
+      (p) => p.stock > 0 && p.stock <= 5
+    ).length;
+
+    let pendingItemsCount = 0;
+    let deliveredItemsCount = 0;
+    let totalEarnings = 0;
+
+    const projectedOrders = orders.map((order) => {
+      const projected = projectOrderForArtisan(order, artisanId);
+      for (const item of projected.items) {
+        if (["pending", "confirmed", "processing"].includes(item.itemStatus)) {
+          pendingItemsCount += item.quantity;
+        }
+        if (item.itemStatus === "delivered") {
+          deliveredItemsCount += item.quantity;
+        }
+        if (item.itemStatus !== "cancelled") {
+          totalEarnings += Number(item.itemTotal || 0);
+        }
+      }
+      return projected;
+    });
+
+    return res.status(200).json({
+      success: true,
+      stats: {
+        totalProducts,
+        activeProducts,
+        outOfStockCount,
+        lowStockCount,
+        totalOrders: projectedOrders.length,
+        pendingItemsCount,
+        deliveredItemsCount,
+        totalEarnings,
+        shopConfigured: Boolean(shopProfile),
+        shopPublished: Boolean(shopProfile?.isPublished),
+        shopName: shopProfile?.shopName || ""
+      },
+      recentOrders: projectedOrders.slice(0, 5)
+    });
+  } catch (error) {
+    console.error("Artisan dashboard stats error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Unable to load dashboard stats"
+    });
+  }
+};
+
+// GET ALL ORDERS CONTAINING LOGGED-IN ARTISAN'S ITEMS
 const getMyArtisanOrders = async (req, res) => {
   try {
     const orders = await Order.find({
-      artisan: req.user._id
+      "items.artisan": req.user._id
     })
       .populate("customer", "name email")
       .sort({ createdAt: -1 });
 
+    const artisanOrders = orders.map((order) =>
+      projectOrderForArtisan(order, req.user._id)
+    );
+
     return res.status(200).json({
       success: true,
-      total: orders.length,
-      orders
+      total: artisanOrders.length,
+      orders: artisanOrders
     });
-
   } catch (error) {
     console.error("Get Artisan Orders Error:", error);
 
@@ -32,8 +147,7 @@ const getMyArtisanOrders = async (req, res) => {
   }
 };
 
-
-// GET SINGLE ARTISAN ORDER
+// GET SINGLE ARTISAN ORDER (ONLY THIS ARTISAN'S ITEMS)
 const getArtisanOrderDetails = async (req, res) => {
   try {
     const { id } = req.params;
@@ -47,7 +161,7 @@ const getArtisanOrderDetails = async (req, res) => {
 
     const order = await Order.findOne({
       _id: id,
-      artisan: req.user._id
+      "items.artisan": req.user._id
     }).populate("customer", "name email");
 
     if (!order) {
@@ -59,9 +173,8 @@ const getArtisanOrderDetails = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      order
+      order: projectOrderForArtisan(order, req.user._id)
     });
-
   } catch (error) {
     console.error("Get Artisan Order Details Error:", error);
 
@@ -72,16 +185,16 @@ const getArtisanOrderDetails = async (req, res) => {
   }
 };
 
-
-// UPDATE ARTISAN ORDER STATUS
+// UPDATE ONLY THIS ARTISAN'S ITEMS' FULFILLMENT STATUS
 const updateArtisanOrderStatus = async (req, res) => {
   let session;
 
   try {
     const { id } = req.params;
-    const { status, reason } = req.body;
+    const rawStatus = req.body?.status || req.body?.orderStatus;
+    const status = typeof rawStatus === "string" ? rawStatus.trim().toLowerCase() : "";
+    const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
 
-    // VALIDATE ORDER ID
     if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
         success: false,
@@ -89,15 +202,13 @@ const updateArtisanOrderStatus = async (req, res) => {
       });
     }
 
-    // VALIDATE STATUS
     const allowedTransitions = {
-      placed: ["confirmed", "rejected"],
-      confirmed: ["processing", "rejected"],
+      pending: ["confirmed", "cancelled"],
+      confirmed: ["processing", "cancelled"],
       processing: ["shipped"],
       shipped: ["delivered"],
       delivered: [],
-      cancelled: [],
-      rejected: []
+      cancelled: []
     };
 
     const validStatuses = [
@@ -105,7 +216,7 @@ const updateArtisanOrderStatus = async (req, res) => {
       "processing",
       "shipped",
       "delivered",
-      "rejected"
+      "cancelled"
     ];
 
     if (!status || !validStatuses.includes(status)) {
@@ -115,25 +226,20 @@ const updateArtisanOrderStatus = async (req, res) => {
       });
     }
 
-    // REJECTION REQUIRES A REASON
-    if (status === "rejected" && !reason?.trim()) {
+    if (status === "cancelled" && !reason) {
       return res.status(400).json({
         success: false,
-        message: "Please provide a rejection reason"
+        message: "Please provide a cancellation reason"
       });
     }
 
     session = await mongoose.startSession();
+    let updatedOrder = null;
 
-    let updatedOrder;
-
-    // TRANSACTION
     await session.withTransaction(async () => {
-
-      // FIND ORDER BELONGING TO THIS ARTISAN
       const order = await Order.findOne({
         _id: id,
-        artisan: req.user._id
+        "items.artisan": req.user._id
       }).session(session);
 
       if (!order) {
@@ -142,106 +248,108 @@ const updateArtisanOrderStatus = async (req, res) => {
         throw error;
       }
 
-      // CHECK STATUS TRANSITION
-      const allowedStatuses = allowedTransitions[order.orderStatus];
+      const myItems = order.items.filter(
+        (item) => String(item.artisan) === String(req.user._id)
+      );
 
-      if (!allowedStatuses || !allowedStatuses.includes(status)) {
-        const error = new Error(
-          `Cannot change order status from ${order.orderStatus} to ${status}`
-        );
+      if (myItems.length === 0) {
+        const error = new Error("No items found for your studio in this order");
+        error.statusCode = 403;
+        throw error;
+      }
 
+      let updatedAny = false;
+
+      for (const item of myItems) {
+        const currentStatus = item.itemStatus || "pending";
+        if (currentStatus === status) continue;
+
+        const allowed = allowedTransitions[currentStatus] || [];
+        if (!allowed.includes(status)) {
+          const error = new Error(
+            `Cannot change item status for "${item.productName}" from ${currentStatus} to ${status}`
+          );
+          error.statusCode = 400;
+          throw error;
+        }
+
+        if (status === "cancelled") {
+          await Product.updateOne(
+            { _id: item.product },
+            { $inc: { stock: item.quantity } },
+            { session }
+          );
+          item.cancellationReason = reason;
+        }
+
+        item.itemStatus = status;
+        item.statusUpdatedAt = new Date();
+        updatedAny = true;
+      }
+
+      if (!updatedAny) {
+        const error = new Error(`Your items are already marked as ${status}`);
         error.statusCode = 400;
         throw error;
       }
 
-      // IF ORDER IS REJECTED, RESTORE PRODUCT STOCK
-      if (status === "rejected") {
-        for (const item of order.items) {
-          await Product.updateOne(
-            { _id: item.product },
-            {
-              $inc: {
-                stock: item.quantity
-              }
-            },
-            { session }
-          );
-        }
-
-        order.cancellationReason = reason.trim();
-      }
-
-      // UPDATE ORDER STATUS
-      order.orderStatus = status;
+      // Recompute order-level status without overwriting other artisans' items
+      order.orderStatus = deriveOrderStatus(order.items);
+      order.statusHistory.push({
+        status: order.orderStatus,
+        note: `${req.user.name} updated their item(s) to ${status}${reason ? `: ${reason}` : ""}`,
+        updatedBy: req.user._id,
+        timestamp: new Date()
+      });
 
       await order.save({ session });
-
       updatedOrder = order;
     });
 
-    // TRANSACTION SUCCESSFUL
-    // SEND CUSTOMER NOTIFICATION AFTER COMMIT
-
     const notificationMessages = {
       confirmed: {
-        title: "Order confirmed!",
-        message: `Your order ${updatedOrder.orderNumber} has been confirmed by the artisan.`
+        title: "Order item confirmed!",
+        message: `${req.user.name} confirmed your item(s) in order ${updatedOrder.orderNumber}.`
       },
-
       processing: {
-        title: "Your order is being prepared!",
-        message: `Your order ${updatedOrder.orderNumber} is now being prepared.`
+        title: "Your handmade piece is being prepared!",
+        message: `${req.user.name} is preparing your item(s) in order ${updatedOrder.orderNumber}.`
       },
-
       shipped: {
-        title: "Your order is on its way!",
-        message: `Your order ${updatedOrder.orderNumber} has been shipped.`
+        title: "Your order item has been shipped!",
+        message: `${req.user.name} shipped your item(s) in order ${updatedOrder.orderNumber}.`
       },
-
       delivered: {
-        title: "Order delivered!",
-        message: `Your order ${updatedOrder.orderNumber} has been delivered successfully.`
+        title: "Order item delivered!",
+        message: `Your item(s) from ${req.user.name} in order ${updatedOrder.orderNumber} have been delivered.`
       },
-
-      rejected: {
-        title: "Order rejected",
-        message: `Your order ${updatedOrder.orderNumber} was rejected. Reason: ${reason.trim()}`
+      cancelled: {
+        title: "Order item cancelled",
+        message: `${req.user.name} cancelled item(s) in order ${updatedOrder.orderNumber}. Reason: ${reason}`
       }
     };
 
     const notification = notificationMessages[status];
-
-    try {
-      await createNotification({
-        recipient: updatedOrder.customer,
-        title: notification.title,
-        message: notification.message,
-        type: "order",
-        relatedOrder: updatedOrder._id
-      });
-    } catch (notificationError) {
-      console.error(
-        "Artisan Order Notification Error:",
-        notificationError
-      );
-    }
+    await createNotification({
+      recipient: updatedOrder.customer,
+      title: notification.title,
+      message: notification.message,
+      type: "order",
+      relatedOrder: updatedOrder._id
+    });
 
     return res.status(200).json({
       success: true,
-      message: `Order ${status} successfully!`,
-      order: updatedOrder
+      message: `Your order items updated to ${status}`,
+      order: projectOrderForArtisan(updatedOrder, req.user._id)
     });
-
   } catch (error) {
     console.error("Artisan Order Update Error:", error);
 
     return res.status(error.statusCode || 500).json({
       success: false,
-      message: error.statusCode
-        ? error.message
-        : "Unable to update order status"
+      message: error.statusCode ? error.message : "Unable to update order status"
     });
-
   } finally {
     if (session) {
       await session.endSession();
@@ -249,8 +357,8 @@ const updateArtisanOrderStatus = async (req, res) => {
   }
 };
 
-
 module.exports = {
+  getArtisanDashboardStats,
   getMyArtisanOrders,
   getArtisanOrderDetails,
   updateArtisanOrderStatus

@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 
 const cartSchema = new mongoose.Schema(
@@ -23,6 +22,16 @@ const cartSchema = new mongoose.Schema(
           required: true,
           min: 1,
           default: 1
+        }
+      }
+    ],
+
+    savedForLater: [
+      {
+        product: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "Product",
+          required: true
         }
       }
     ]

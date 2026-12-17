@@ -1,8 +1,10 @@
-
 require("dotenv").config();
 
 const express = require("express");
+const cors = require("cors");
+const helmet = require("helmet");
 const connectDB = require("./config/db");
+const { sanitizeInputs } = require("./middleware/securityMiddleware");
 
 const artisanOrderRoutes = require("./routes/artisanOrderRoutes");
 const authRoutes = require("./routes/authRoutes");
@@ -19,45 +21,57 @@ const notificationRoutes = require("./routes/notificationRoutes");
 const addressRoutes = require("./routes/addressRoutes");
 const adminShopRoutes = require("./routes/adminShopRoutes");
 const publicShopRoutes = require("./routes/publicShopRoutes");
+const publicEngagementRoutes = require("./routes/publicEngagementRoutes");
 
 const app = express();
-
 const PORT = process.env.PORT || 5000;
 
+const allowedOrigins = [
+  process.env.CLIENT_URL,
+  "http://localhost:5173",
+  "http://localhost:5174",
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:5174"
+].filter(Boolean);
+
 // ===============================
-// MIDDLEWARE
+// SECURITY & PARSING MIDDLEWARE
 // ===============================
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" }
+  })
+);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error("CORS origin not allowed"));
+    },
+    credentials: true
+  })
+);
+
+app.use(express.json({ limit: "2mb" }));
+app.use(express.urlencoded({ extended: true, limit: "2mb" }));
+app.use(sanitizeInputs);
 
 // ===============================
-// HOME ROUTE
+// HEALTH & ROOT ROUTES
 // ===============================
 
 app.get("/", (req, res) => {
   res.send("Welcome to Craftora Backend!");
 });
 
-// ===============================
-// HEALTH CHECK
-// ===============================
-
 app.get("/api/health", (req, res) => {
   res.status(200).json({
     success: true,
     message: "Craftora API is working!"
-  });
-});
-
-// ===============================
-// PRODUCT TEST ROUTE
-// ===============================
-
-app.get("/api/products/test-route", (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "Product routes are loading correctly!"
   });
 });
 
@@ -85,6 +99,7 @@ app.use("/api/artisan/orders", artisanOrderRoutes);
 
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/public/shops", publicShopRoutes);
+app.use("/api", publicEngagementRoutes);
 
 // ===============================
 // 404 ROUTE
@@ -109,7 +124,6 @@ app.use((err, req, res, next) => {
 
   if (err.name === "MulterError") {
     statusCode = err.code === "LIMIT_FILE_SIZE" ? 413 : 400;
-
     message =
       err.code === "LIMIT_FILE_SIZE"
         ? "Image size must not exceed 5MB"
@@ -119,6 +133,10 @@ app.use((err, req, res, next) => {
   if (err instanceof SyntaxError && err.status === 400) {
     statusCode = 400;
     message = "Invalid JSON request body";
+  }
+
+  if (message === "CORS origin not allowed") {
+    statusCode = 403;
   }
 
   res.status(statusCode).json({
@@ -138,7 +156,6 @@ const startServer = async () => {
     app.listen(PORT, () => {
       console.log(`Craftora server running on port ${PORT}`);
     });
-
   } catch (error) {
     console.error("Server startup failed:", error.message);
     process.exit(1);

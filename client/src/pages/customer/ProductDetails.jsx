@@ -1,488 +1,552 @@
-
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Heart,
   ShoppingBag,
-  Star,
   Minus,
   Plus,
   Truck,
   ShieldCheck,
-  ArrowLeft,
+  RotateCcw,
+  ZoomIn,
+  MapPin,
+  ArrowUpRight,
 } from "lucide-react";
 
-import products from "../../data/products";
-import { useCart } from "../../context/useCart";
-import { useWishlist } from "../../context/useWishlist";
+import { getProductById } from "@/services/productService";
+import { useCart } from "@/context/useCart";
+import { useWishlist } from "@/context/useWishlist";
+import { formatPrice } from "@/utils/formatPrice";
+import ProductCard from "@/components/product/ProductCard";
+import { PageTransition } from "@/components/common/MotionPrimitives";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Separator } from "@/components/ui/separator";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
 
 function ProductDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
 
   const { addToCart } = useCart();
-  const {
-    addToWishlist,
-    removeFromWishlist,
-    isWishlisted,
-  } = useWishlist();
+  const { toggleWishlist, isWishlisted } = useWishlist();
 
-  const product = products.find(
-    (item) => String(item.id || item._id) === String(id)
-  );
+  const [product, setProduct] = useState(null);
+  const [artisanShop, setArtisanShop] = useState(null);
+  const [relatedProducts, setRelatedProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const [quantity, setQuantity] = useState(1);
   const [selectedImage, setSelectedImage] = useState(0);
-  const [activeTab, setActiveTab] = useState("description");
-  const [message, setMessage] = useState("");
+  const [zoomOpen, setZoomOpen] = useState(false);
 
-  const [reviewName, setReviewName] = useState("");
-  const [reviewRating, setReviewRating] = useState(5);
-  const [reviewText, setReviewText] = useState("");
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setSelectedImage(0);
+    setQuantity(1);
+
+    const loadProduct = async () => {
+      try {
+        const res = await getProductById(id);
+        if (active) {
+          setProduct(res?.product || null);
+          setArtisanShop(res?.artisanShop || null);
+          setRelatedProducts(res?.relatedProducts || []);
+          setError("");
+        }
+      } catch (err) {
+        if (active) {
+          setProduct(null);
+          setError(
+            err?.response?.data?.message || "This creation could not be loaded."
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    loadProduct();
+
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  if (loading) {
+    return (
+      <div className="mx-auto w-[min(1280px,92%)] py-14">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-2">
+          <Skeleton className="aspect-[4/5] w-full" />
+          <div className="space-y-4">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-12 w-3/4" />
+            <Skeleton className="h-8 w-40" />
+            <Skeleton className="h-28 w-full" />
+            <Skeleton className="h-12 w-full" />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!product) {
     return (
-      <main className="product-not-found">
-        <h2>Product not found</h2>
-        <p>This handmade creation may no longer be available.</p>
-        <Link to="/products">Explore all products</Link>
+      <main className="mx-auto max-w-lg px-6 py-24 text-center">
+        <h1 className="font-cormorant text-4xl font-semibold text-[#1E3557]">
+          Product not found
+        </h1>
+        <p className="mt-3 text-sm text-[#1E3557]/75">
+          {error || "This handmade creation may no longer be available."}
+        </p>
+        <Button asChild className="mt-6">
+          <Link to="/products">Explore All Products</Link>
+        </Button>
       </main>
     );
   }
 
-  const productId = product.id || product._id;
+  const productId = product._id || product.id;
   const stock = Number(product.stock || 0);
   const saved = isWishlisted(productId);
+  const categoryName = product.category?.name || "Handmade";
+  const artisanName =
+    artisanShop?.shopName || product.artisan?.name || "Independent Artisan";
 
-  // Use additional images if they exist in product data.
-  const gallery = [
-    product.image,
-    ...(Array.isArray(product.galleryImages)
-      ? product.galleryImages
-      : []),
-    ...(Array.isArray(product.images)
-      ? product.images.map((image) =>
-          typeof image === "string" ? image : image?.url
-        )
-      : []),
-  ].filter(Boolean).filter(
-    (image, index, array) => array.indexOf(image) === index
-  );
+  const gallery = (product.images || []).filter(Boolean);
+  const currentImage = gallery[selectedImage] || "";
 
-  const currentImage = gallery[selectedImage] || product.image;
-
-  const reviewStorageKey = `craftoraReviews_${productId}`;
-
-  const [reviews, setReviews] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(reviewStorageKey)) || [];
-    } catch {
-      return [];
-    }
-  });
-
-  const averageRating =
-    reviews.length > 0
-      ? (
-          reviews.reduce((total, review) => total + review.rating, 0) /
-          reviews.length
-        ).toFixed(1)
-      : null;
-
-  const specifications = [
+  const specs = [
     ["Product", product.name],
-    ["Category", product.category],
-    ["Artisan", product.artisan],
-    ["Material", product.material || "As described by the artisan"],
-    ["Colour", product.color || product.colour || "As shown in images"],
-    ["Dimensions", product.dimensions || "Refer to product details"],
-    ["Weight", product.weight || "Not specified"],
-    ["Care Instructions", product.careInstructions || "Handle with care"],
-    ["Availability", stock > 0 ? "In Stock" : "Out of Stock"],
-  ];
+    ["Category", categoryName],
+    ["Artisan Studio", artisanName],
+    ["Materials", product.materials],
+    ["Craftsmanship", product.craftsmanship],
+    ["Colour", product.color],
+    ["Dimensions", product.dimensions],
+    ["Weight", product.weight],
+    ["Care Instructions", product.careInstructions],
+    ["Availability", stock > 0 ? `In Stock (${stock} available)` : "Out of Stock"],
+  ].filter(([, val]) => Boolean(val));
 
-  const handleAddToCart = () => {
-    if (stock <= 0) return;
-
-    addToCart(product, quantity);
-    setMessage(`${quantity} item(s) added to your shopping bag!`);
+  const handleAddToCart = async () => {
+    await addToCart(product, quantity, { openDrawer: true });
   };
 
-  const handleBuyNow = () => {
-    if (stock <= 0) return;
-
-    addToCart(product, quantity);
-    navigate("/checkout");
-  };
-
-  const handleWishlist = () => {
-    if (saved) {
-      removeFromWishlist(productId);
-      setMessage("Removed from your wishlist.");
-    } else {
-      addToWishlist(product);
-      setMessage("Added to your wishlist!");
-    }
-  };
-
-  const handleReviewSubmit = (event) => {
-    event.preventDefault();
-
-    if (!reviewName.trim() || !reviewText.trim()) {
-      setMessage("Please enter your name and review.");
-      return;
-    }
-
-    const newReview = {
-      id: Date.now(),
-      name: reviewName.trim(),
-      rating: Number(reviewRating),
-      comment: reviewText.trim(),
-      date: new Date().toLocaleDateString("en-IN"),
-    };
-
-    const updatedReviews = [newReview, ...reviews];
-
-    setReviews(updatedReviews);
-    localStorage.setItem(
-      reviewStorageKey,
-      JSON.stringify(updatedReviews)
-    );
-
-    setReviewName("");
-    setReviewRating(5);
-    setReviewText("");
-    setMessage("Thank you! Your review has been added.");
+  const handleBuyNow = async () => {
+    const ok = await addToCart(product, quantity);
+    if (ok) navigate("/checkout");
   };
 
   return (
-    <main className="product-detail-page">
-
-      <div className="product-detail-breadcrumb">
-        <Link to="/">Home</Link>
-        <span>/</span>
-        <Link to="/products">Shop All</Link>
-        <span>/</span>
-        <span>{product.name}</span>
-      </div>
-
-      {/* PRODUCT GALLERY AND INFORMATION */}
-
-      <section className="product-detail-grid">
-
-        <div className="product-gallery">
-
-          <div className="product-detail-main-image">
-            {currentImage ? (
-              <img src={currentImage} alt={product.name} />
-            ) : (
-              <div className="product-image-placeholder">
-                Image unavailable
-              </div>
-            )}
-          </div>
-
-          {gallery.length > 1 && (
-            <div className="product-detail-thumbnails">
-              {gallery.map((image, index) => (
-                <button
-                  type="button"
-                  key={`${image}-${index}`}
-                  className={selectedImage === index ? "selected" : ""}
-                  onClick={() => setSelectedImage(index)}
-                  aria-label={`View product image ${index + 1}`}
+    <PageTransition>
+      <main className="bg-[#F7F1E5] pb-20 pt-8">
+        <div className="mx-auto w-[min(1280px,92%)]">
+          <Breadcrumb className="mb-8">
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                <Link to="/" className="hover:text-[#B85A3A]">
+                  Home
+                </Link>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <Link to="/products" className="hover:text-[#B85A3A]">
+                  Shop All
+                </Link>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <Link
+                  to={`/products?category=${encodeURIComponent(categoryName)}`}
+                  className="hover:text-[#B85A3A]"
                 >
-                  <img src={image} alt={`${product.name} view ${index + 1}`} />
-                </button>
-              ))}
-            </div>
-          )}
+                  {categoryName}
+                </Link>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbPage>{product.name}</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
 
-          <p className="product-gallery-note">
-            {gallery.length} product image{gallery.length !== 1 ? "s" : ""} available
-          </p>
+          <section className="grid grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-14">
+            {/* GALLERY WITH ZOOM */}
+            <div className="space-y-4">
+              <div className="group relative aspect-[4/5] overflow-hidden rounded-sm border border-[#1E3557]/12 bg-[#EFE5D3]">
+                {currentImage ? (
+                  <img
+                    src={currentImage}
+                    alt={product.name}
+                    onClick={() => setZoomOpen(true)}
+                    className="h-full w-full cursor-zoom-in object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center text-sm text-[#1E3557]/50">
+                    Image unavailable
+                  </div>
+                )}
 
-        </div>
+                {currentImage && (
+                  <button
+                    type="button"
+                    onClick={() => setZoomOpen(true)}
+                    aria-label="Zoom product image"
+                    className="absolute bottom-4 right-4 inline-flex items-center gap-1.5 rounded-sm bg-[#F7F1E5]/90 px-3 py-1.5 font-montserrat text-[10px] font-semibold uppercase tracking-[0.12em] text-[#1E3557] shadow-sm hover:bg-[#1E3557] hover:text-[#F7F1E5]"
+                  >
+                    <ZoomIn className="h-3.5 w-3.5" /> Zoom
+                  </button>
+                )}
+              </div>
 
-        <div className="product-detail-info">
-
-          <span className="product-detail-category">
-            {product.category}
-          </span>
-
-          <h1>{product.name}</h1>
-
-          <p className="product-detail-artisan">
-            Handcrafted by <strong>{product.artisan}</strong>
-          </p>
-
-          <div className="product-detail-rating">
-            <span className="rating-stars">
-              ★★★★★
-            </span>
-            <span>
-              {averageRating
-                ? `${averageRating} (${reviews.length} reviews)`
-                : "No reviews yet"}
-            </span>
-          </div>
-
-          <p className="product-detail-price">
-            ₹{Number(product.price).toLocaleString("en-IN")}
-          </p>
-
-          <div className="product-detail-divider" />
-
-          <p className="product-detail-description">
-            {product.description ||
-              "A thoughtfully handcrafted creation made by an independent Indian artisan. Every piece reflects the beauty of traditional craftsmanship."}
-          </p>
-
-          <p className="product-detail-stock">
-            {stock > 0
-              ? `In stock — ${stock} available`
-              : "Currently out of stock"}
-          </p>
-
-          {/* QUANTITY */}
-
-          <div className="product-quantity">
-            <span>Quantity</span>
-
-            <div>
-              <button
-                type="button"
-                onClick={() => setQuantity((value) => Math.max(1, value - 1))}
-                disabled={quantity <= 1}
-                aria-label="Decrease quantity"
-              >
-                <Minus size={16} />
-              </button>
-
-              <span>{quantity}</span>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setQuantity((value) => Math.min(stock, value + 1))
-                }
-                disabled={quantity >= stock}
-                aria-label="Increase quantity"
-              >
-                <Plus size={16} />
-              </button>
-            </div>
-          </div>
-
-          <p className="product-detail-subtotal">
-            Subtotal: <strong>
-              ₹{(Number(product.price) * quantity).toLocaleString("en-IN")}
-            </strong>
-          </p>
-
-          {/* ACTION BUTTONS */}
-
-          <div className="product-detail-actions">
-
-            <button
-              type="button"
-              className="product-detail-add"
-              onClick={handleAddToCart}
-              disabled={stock <= 0}
-            >
-              <ShoppingBag size={18} />
-              ADD TO BAG
-            </button>
-
-            <button
-              type="button"
-              className="product-detail-wishlist"
-              onClick={handleWishlist}
-              aria-label="Toggle wishlist"
-            >
-              <Heart
-                size={21}
-                fill={saved ? "currentColor" : "none"}
-              />
-            </button>
-
-          </div>
-
-          <button
-            type="button"
-            className="product-buy-now"
-            onClick={handleBuyNow}
-            disabled={stock <= 0}
-          >
-            BUY NOW
-          </button>
-
-          {message && (
-            <p className="product-action-message" role="status">
-              {message}
-            </p>
-          )}
-
-          <div className="product-detail-benefits">
-            <p><Truck size={18} /> Delivery details available at checkout</p>
-            <p><ShieldCheck size={18} /> Carefully crafted by independent artisans</p>
-          </div>
-
-          <div className="product-maker-info">
-            <span>THE ARTISAN BEHIND THE CREATION</span>
-            <h3>{product.artisan}</h3>
-            <p>Made by hand. Meant to be cherished.</p>
-          </div>
-
-        </div>
-      </section>
-
-      {/* PRODUCT INFORMATION TABS */}
-
-      <section className="product-information-section">
-
-        <div className="product-information-tabs">
-
-          <button
-            type="button"
-            className={activeTab === "description" ? "active" : ""}
-            onClick={() => setActiveTab("description")}
-          >
-            Description
-          </button>
-
-          <button
-            type="button"
-            className={activeTab === "specifications" ? "active" : ""}
-            onClick={() => setActiveTab("specifications")}
-          >
-            Specifications
-          </button>
-
-          <button
-            type="button"
-            className={activeTab === "reviews" ? "active" : ""}
-            onClick={() => setActiveTab("reviews")}
-          >
-            Reviews ({reviews.length})
-          </button>
-
-        </div>
-
-        {activeTab === "description" && (
-          <div className="product-tab-content">
-            <h2>The Story Behind This Creation</h2>
-            <p>
-              {product.description ||
-                "A unique handmade creation that celebrates Indian craftsmanship and the skill of independent artisans."}
-            </p>
-            <p>
-              Each handmade piece carries the individuality of its maker.
-              Small variations in handcrafted products make every creation
-              special.
-            </p>
-          </div>
-        )}
-
-        {activeTab === "specifications" && (
-          <div className="product-tab-content">
-            <h2>Product Specifications</h2>
-
-            <div className="product-specifications">
-              {specifications.map(([label, value]) => (
-                <div className="product-specification-row" key={label}>
-                  <strong>{label}</strong>
-                  <span>{value}</span>
+              {gallery.length > 1 && (
+                <div className="grid grid-cols-5 gap-3">
+                  {gallery.map((img, idx) => (
+                    <button
+                      type="button"
+                      key={`${img}-${idx}`}
+                      onClick={() => setSelectedImage(idx)}
+                      className={`aspect-[4/5] overflow-hidden rounded-sm border-2 transition-all ${
+                        selectedImage === idx
+                          ? "border-[#B85A3A]"
+                          : "border-transparent opacity-70 hover:opacity-100"
+                      }`}
+                    >
+                      <img
+                        src={img}
+                        alt={`${product.name} thumbnail ${idx + 1}`}
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
-          </div>
-        )}
 
-        {activeTab === "reviews" && (
-          <div className="product-tab-content">
+            {/* PRODUCT INFO */}
+            <div className="flex flex-col justify-between">
+              <div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="font-montserrat text-[11px] font-semibold uppercase tracking-[0.2em] text-[#B85A3A]">
+                    {categoryName}
+                  </span>
+                  <Badge variant={stock > 0 ? "brass" : "destructive"}>
+                    {stock > 0 ? `${stock} in stock` : "Out of Stock"}
+                  </Badge>
+                </div>
 
-            <h2>Customer Reviews</h2>
+                <h1 className="mt-2 font-cormorant text-4xl font-semibold text-[#1E3557] sm:text-5xl">
+                  {product.name}
+                </h1>
 
-            {reviews.length === 0 ? (
-              <p className="no-product-reviews">
-                No reviews yet. Be the first to share your experience!
-              </p>
-            ) : (
-              <div className="product-reviews-list">
-                {reviews.map((review) => (
-                  <article className="product-review-card" key={review.id}>
-                    <div className="product-review-heading">
-                      <strong>{review.name}</strong>
-                      <span>{review.date}</span>
+                <p className="mt-2 text-sm text-[#1E3557]/80">
+                  Crafted by{" "}
+                  {artisanShop ? (
+                    <Link
+                      to={`/artisans/${artisanShop._id}`}
+                      className="font-semibold text-[#B85A3A] hover:underline"
+                    >
+                      {artisanShop.shopName} ({product.artisan?.name})
+                    </Link>
+                  ) : (
+                    <strong>{product.artisan?.name || "Independent Artisan"}</strong>
+                  )}
+                </p>
+
+                <p className="mt-5 font-dm-sans text-3xl font-semibold text-[#1E3557]">
+                  {formatPrice(product.price)}
+                </p>
+
+                <Separator className="my-5" />
+
+                <p className="text-base leading-relaxed text-[#1E3557]/85">
+                  {product.shortDescription || product.description}
+                </p>
+
+                {product.materials && (
+                  <p className="mt-4 text-sm text-[#1E3557]/80">
+                    <strong className="text-[#1E3557]">Materials:</strong>{" "}
+                    {product.materials}
+                  </p>
+                )}
+
+                {/* QUANTITY & ACTIONS */}
+                <div className="mt-7 space-y-4">
+                  <div className="flex items-center gap-4">
+                    <span className="font-montserrat text-[11px] font-semibold uppercase tracking-[0.14em] text-[#1E3557]">
+                      Quantity
+                    </span>
+                    <div className="inline-flex items-center border border-[#1E3557]/25 bg-[#EFE5D3]/60">
+                      <button
+                        type="button"
+                        onClick={() => setQuantity((v) => Math.max(1, v - 1))}
+                        disabled={quantity <= 1 || stock <= 0}
+                        className="px-3 py-2 text-[#1E3557] disabled:opacity-40"
+                        aria-label="Decrease quantity"
+                      >
+                        <Minus className="h-4 w-4" />
+                      </button>
+                      <span className="w-10 text-center text-sm font-semibold">
+                        {quantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setQuantity((v) => Math.min(stock, v + 1))
+                        }
+                        disabled={quantity >= stock || stock <= 0}
+                        className="px-3 py-2 text-[#1E3557] disabled:opacity-40"
+                        aria-label="Increase quantity"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </button>
                     </div>
+                    <span className="text-sm text-[#1E3557]/75">
+                      Subtotal:{" "}
+                      <strong className="text-[#1E3557]">
+                        {formatPrice(Number(product.price) * quantity)}
+                      </strong>
+                    </span>
+                  </div>
 
-                    <div className="review-stars">
-                      {"★".repeat(review.rating)}
-                      {"☆".repeat(5 - review.rating)}
+                  <div className="flex flex-wrap gap-3">
+                    <Button
+                      size="lg"
+                      className="flex-1"
+                      onClick={handleAddToCart}
+                      disabled={stock <= 0}
+                    >
+                      <ShoppingBag className="h-4 w-4" />
+                      {stock > 0 ? "Add to Bag" : "Out of Stock"}
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="lg"
+                      className="px-4"
+                      onClick={() => toggleWishlist(product)}
+                      aria-label={saved ? "Remove from wishlist" : "Add to wishlist"}
+                    >
+                      <Heart
+                        className="h-5 w-5"
+                        fill={saved ? "#B85A3A" : "none"}
+                        color={saved ? "#B85A3A" : "#1E3557"}
+                      />
+                    </Button>
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="lg"
+                    className="w-full"
+                    onClick={handleBuyNow}
+                    disabled={stock <= 0}
+                  >
+                    Buy Now (Cash on Delivery)
+                  </Button>
+                </div>
+
+                {/* TRUST & TRANSPARENCY */}
+                <div className="mt-7 space-y-2.5 rounded-md border border-[#1E3557]/12 bg-[#EFE5D3]/65 p-4 text-xs text-[#1E3557]/85">
+                  <div className="flex items-center gap-2.5">
+                    <Truck className="h-4 w-4 shrink-0 text-[#B85A3A]" />
+                    <span>
+                      {product.shippingInfo ||
+                        "Dispatched within 3–5 business days. Complimentary shipping above ₹1,499."}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-[#C59B27]" />
+                    <span>
+                      Handcrafted by an approved Craftora artisan studio.
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <RotateCcw className="h-4 w-4 shrink-0 text-[#1E3557]" />
+                    <span>
+                      7-day return support for damaged or mismatched items.{" "}
+                      <Link
+                        to="/return-policy"
+                        className="font-semibold text-[#B85A3A] hover:underline"
+                      >
+                        Read policy
+                      </Link>
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* ARTISAN STUDIO CARD */}
+              {artisanShop && (
+                <div className="mt-6 flex items-center justify-between gap-4 rounded-md border border-[#1E3557]/15 bg-[#EFE5D3] p-4">
+                  <div className="flex items-center gap-3.5">
+                    {artisanShop.profileImage ? (
+                      <img
+                        src={artisanShop.profileImage}
+                        alt={artisanShop.shopName}
+                        className="h-14 w-14 rounded-full object-cover border border-[#C59B27]/40"
+                      />
+                    ) : null}
+                    <div>
+                      <span className="font-montserrat text-[9px] font-semibold uppercase tracking-[0.16em] text-[#B85A3A]">
+                        Approved Studio
+                      </span>
+                      <h3 className="font-cormorant text-xl font-semibold text-[#1E3557]">
+                        {artisanShop.shopName}
+                      </h3>
+                      {(artisanShop.city || artisanShop.state) && (
+                        <p className="inline-flex items-center gap-1 text-xs text-[#1E3557]/75">
+                          <MapPin className="h-3 w-3 text-[#C59B27]" />
+                          {[artisanShop.city, artisanShop.state]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </p>
+                      )}
                     </div>
+                  </div>
+                  <Button asChild variant="outline" size="sm">
+                    <Link to={`/artisans/${artisanShop._id}`}>
+                      Visit Studio <ArrowUpRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                </div>
+              )}
+            </div>
+          </section>
 
-                    <p>{review.comment}</p>
-                  </article>
+          {/* DETAILS & SPECIFICATIONS TABS */}
+          <section className="mt-16 rounded-md border border-[#1E3557]/12 bg-[#EFE5D3]/45 p-6 sm:p-8">
+            <Tabs defaultValue="description">
+              <TabsList className="flex-wrap">
+                <TabsTrigger value="description">Craft Story</TabsTrigger>
+                <TabsTrigger value="specifications">
+                  Specifications & Care
+                </TabsTrigger>
+                <TabsTrigger value="shipping">Shipping & Returns</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="description" className="space-y-4 pt-2">
+                <h2 className="font-cormorant text-3xl font-semibold text-[#1E3557]">
+                  Behind This Creation
+                </h2>
+                <p className="max-w-3xl text-base leading-relaxed text-[#1E3557]/85">
+                  {product.description}
+                </p>
+                {product.craftsmanship && (
+                  <p className="max-w-3xl text-sm leading-relaxed text-[#1E3557]/80">
+                    <strong className="text-[#1E3557]">Technique:</strong>{" "}
+                    {product.craftsmanship}
+                  </p>
+                )}
+              </TabsContent>
+
+              <TabsContent value="specifications" className="pt-2">
+                <h2 className="mb-4 font-cormorant text-3xl font-semibold text-[#1E3557]">
+                  Specifications & Care
+                </h2>
+                <div className="divide-y divide-[#1E3557]/12 rounded-sm border border-[#1E3557]/12 bg-[#F7F1E5]">
+                  {specs.map(([label, value]) => (
+                    <div
+                      key={label}
+                      className="grid grid-cols-1 gap-1 px-4 py-3 sm:grid-cols-3 sm:gap-4"
+                    >
+                      <span className="font-montserrat text-[11px] font-semibold uppercase tracking-[0.1em] text-[#1E3557]/75">
+                        {label}
+                      </span>
+                      <span className="text-sm text-[#1E3557] sm:col-span-2">
+                        {value}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </TabsContent>
+
+              <TabsContent value="shipping" className="space-y-3 pt-2 text-sm text-[#1E3557]/85">
+                <h2 className="font-cormorant text-3xl font-semibold text-[#1E3557]">
+                  Shipping & Cancellation
+                </h2>
+                <p>
+                  {product.shippingInfo ||
+                    "Orders are carefully packed by the artisan studio and dispatched within 3–5 business days."}
+                </p>
+                <p>
+                  Complimentary shipping applies automatically on orders of
+                  ₹1,499 or above; otherwise a flat ₹99 shipping charge applies.
+                </p>
+                <p>
+                  Orders can be cancelled directly from your Order Details page
+                  before the artisan begins preparation or shipping.
+                </p>
+              </TabsContent>
+            </Tabs>
+          </section>
+
+          {/* RELATED PRODUCTS */}
+          {relatedProducts.length > 0 && (
+            <section className="mt-16">
+              <div className="mb-8 flex items-end justify-between gap-4">
+                <div>
+                  <span className="font-montserrat text-[10px] font-semibold uppercase tracking-[0.2em] text-[#B85A3A]">
+                    More in {categoryName}
+                  </span>
+                  <h2 className="mt-1 font-cormorant text-3xl font-semibold text-[#1E3557]">
+                    You May Also Cherish
+                  </h2>
+                </div>
+                <Link
+                  to={`/products?category=${encodeURIComponent(categoryName)}`}
+                  className="font-montserrat text-[11px] font-semibold uppercase tracking-[0.14em] text-[#B85A3A] hover:underline"
+                >
+                  View Category →
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                {relatedProducts.map((item) => (
+                  <ProductCard key={item._id} product={item} />
                 ))}
               </div>
+            </section>
+          )}
+        </div>
+
+        {/* IMAGE ZOOM MODAL */}
+        <Dialog open={zoomOpen} onOpenChange={setZoomOpen}>
+          <DialogContent className="max-w-4xl bg-[#1E3557] p-2 text-[#F7F1E5]">
+            <DialogTitle className="sr-only">{product.name} Zoom View</DialogTitle>
+            {currentImage && (
+              <img
+                src={currentImage}
+                alt={product.name}
+                className="max-h-[82vh] w-full object-contain"
+              />
             )}
-
-            <form
-              className="product-review-form"
-              onSubmit={handleReviewSubmit}
-            >
-              <h3>Write a Review</h3>
-
-              <label htmlFor="reviewName">Your Name</label>
-              <input
-                id="reviewName"
-                value={reviewName}
-                onChange={(event) => setReviewName(event.target.value)}
-                placeholder="Enter your name"
-                required
-              />
-
-              <label htmlFor="reviewRating">Your Rating</label>
-              <select
-                id="reviewRating"
-                value={reviewRating}
-                onChange={(event) => setReviewRating(event.target.value)}
-              >
-                <option value={5}>5 - Excellent</option>
-                <option value={4}>4 - Very Good</option>
-                <option value={3}>3 - Good</option>
-                <option value={2}>2 - Fair</option>
-                <option value={1}>1 - Poor</option>
-              </select>
-
-              <label htmlFor="reviewText">Your Review</label>
-              <textarea
-                id="reviewText"
-                rows="4"
-                value={reviewText}
-                onChange={(event) => setReviewText(event.target.value)}
-                placeholder="Share your experience with this product..."
-                required
-              />
-
-              <button type="submit" className="product-review-submit">
-                SUBMIT REVIEW
-              </button>
-            </form>
-
-          </div>
-        )}
-
-      </section>
-
-      <div className="product-back-link">
-        <Link to="/products">
-          <ArrowLeft size={16} /> CONTINUE SHOPPING
-        </Link>
-      </div>
-
-    </main>
+          </DialogContent>
+        </Dialog>
+      </main>
+    </PageTransition>
   );
 }
 

@@ -1,4 +1,3 @@
-
 const express = require("express");
 const router = express.Router();
 
@@ -6,42 +5,25 @@ const { protect } = require("../middleware/authMiddleware");
 const { authorizeRoles } = require("../middleware/roleMiddleware");
 
 const {
+  getAdminOverview,
+  getAllCustomersAdmin,
+  getAllArtisansAdmin,
   getPendingArtisans,
   updateArtisanStatus,
   getAllProductsAdmin,
-  updateProductStatus
+  updateProductStatus,
+  getAuditLogsAdmin
 } = require("../controllers/adminController");
 
-// Get pending artisans
-router.get(
-  "/artisans/pending",
-  protect,
-  authorizeRoles("admin"),
-  getPendingArtisans
-);
+router.use(protect, authorizeRoles("admin"));
 
-// Approve or reject artisan
-router.patch(
-  "/artisans/:id/status",
-  protect,
-  authorizeRoles("admin"),
-  updateArtisanStatus
-);
-
-// Get all products
-router.get(
-  "/products",
-  protect,
-  authorizeRoles("admin"),
-  getAllProductsAdmin
-);
-
-// Activate or deactivate product
-router.patch(
-  "/products/:id/status",
-  protect,
-  authorizeRoles("admin"),
-  updateProductStatus
-);
+router.get("/overview", getAdminOverview);
+router.get("/customers", getAllCustomersAdmin);
+router.get("/artisans", getAllArtisansAdmin);
+router.get("/artisans/pending", getPendingArtisans);
+router.patch("/artisans/:id/status", updateArtisanStatus);
+router.get("/products", getAllProductsAdmin);
+router.patch("/products/:id/status", updateProductStatus);
+router.get("/audit-logs", getAuditLogsAdmin);
 
 module.exports = router;

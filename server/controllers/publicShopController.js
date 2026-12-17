@@ -1,10 +1,9 @@
-
 const mongoose = require("mongoose");
 
 const ArtisanProfile = require("../models/artisanProfileModel");
 const Product = require("../models/productModel");
 
-// GET ALL PUBLIC ARTISAN SHOPS
+// GET ALL PUBLIC ARTISAN SHOPS (APPROVED & PUBLISHED)
 const getPublicShops = async (req, res) => {
   try {
     const shops = await ArtisanProfile.find({
@@ -18,18 +17,34 @@ const getPublicShops = async (req, res) => {
           artisanStatus: "approved"
         }
       })
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: 1 });
 
-    const activeShops = shops.filter(
-      shop => shop.artisan !== null
+    const activeShops = shops.filter((shop) => shop.artisan !== null);
+
+    const productCounts = await Product.aggregate([
+      {
+        $match: {
+          isActive: true,
+          artisan: { $in: activeShops.map((s) => s.artisan._id) }
+        }
+      },
+      { $group: { _id: "$artisan", count: { $sum: 1 } } }
+    ]);
+
+    const countMap = new Map(
+      productCounts.map((row) => [String(row._id), row.count])
     );
+
+    const enrichedShops = activeShops.map((shop) => ({
+      ...shop.toObject(),
+      productCount: countMap.get(String(shop.artisan._id)) || 0
+    }));
 
     return res.status(200).json({
       success: true,
-      total: activeShops.length,
-      shops: activeShops
+      total: enrichedShops.length,
+      shops: enrichedShops
     });
-
   } catch (error) {
     console.error("Get public shops error:", error);
 
@@ -40,8 +55,7 @@ const getPublicShops = async (req, res) => {
   }
 };
 
-
-// GET ONE PUBLIC SHOP WITH ITS PRODUCTS
+// GET ONE PUBLIC SHOP (BY SHOP PROFILE ID OR ARTISAN USER ID) WITH ITS PRODUCTS
 const getPublicShopDetails = async (req, res) => {
   try {
     const { id } = req.params;
@@ -54,11 +68,11 @@ const getPublicShopDetails = async (req, res) => {
     }
 
     const shop = await ArtisanProfile.findOne({
-      _id: id,
-      isPublished: true
+      isPublished: true,
+      $or: [{ _id: id }, { artisan: id }]
     }).populate({
       path: "artisan",
-      select: "name role artisanStatus",
+      select: "name role artisanStatus createdAt",
       match: {
         role: "artisan",
         artisanStatus: "approved"
@@ -81,11 +95,11 @@ const getPublicShopDetails = async (req, res) => {
         select: "name",
         match: { isActive: true }
       })
+      .populate("artisan", "name")
       .sort({ createdAt: -1 });
 
-    // Exclude products with inactive or missing categories
     const visibleProducts = products.filter(
-      product => product.category !== null
+      (product) => product.category !== null
     );
 
     return res.status(200).json({
@@ -94,7 +108,6 @@ const getPublicShopDetails = async (req, res) => {
       totalProducts: visibleProducts.length,
       products: visibleProducts
     });
-
   } catch (error) {
     console.error("Get public shop details error:", error);
 
@@ -104,7 +117,6 @@ const getPublicShopDetails = async (req, res) => {
     });
   }
 };
-
 
 module.exports = {
   getPublicShops,

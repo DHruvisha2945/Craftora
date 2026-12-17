@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 
 const productSchema = new mongoose.Schema(
@@ -7,6 +6,12 @@ const productSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true
+    },
+
+    shortDescription: {
+      type: String,
+      trim: true,
+      default: ""
     },
 
     description: {
@@ -52,6 +57,63 @@ const productSchema = new mongoose.Schema(
       min: 0
     },
 
+    materials: {
+      type: String,
+      trim: true,
+      default: ""
+    },
+
+    craftsmanship: {
+      type: String,
+      trim: true,
+      default: ""
+    },
+
+    color: {
+      type: String,
+      trim: true,
+      default: ""
+    },
+
+    dimensions: {
+      type: String,
+      trim: true,
+      default: ""
+    },
+
+    weight: {
+      type: String,
+      trim: true,
+      default: ""
+    },
+
+    careInstructions: {
+      type: String,
+      trim: true,
+      default: ""
+    },
+
+    shippingInfo: {
+      type: String,
+      trim: true,
+      default: "Dispatched within 3–5 business days from the artisan's studio."
+    },
+
+    collectionTags: {
+      type: [String],
+      default: []
+    },
+
+    isFeatured: {
+      type: Boolean,
+      default: false
+    },
+
+    isIllustrative: {
+      type: Boolean,
+      default: false
+    },
+
     isActive: {
       type: Boolean,
       default: true
@@ -61,6 +123,11 @@ const productSchema = new mongoose.Schema(
     timestamps: true
   }
 );
+
+productSchema.index({ isActive: 1, category: 1, price: 1 });
+productSchema.index({ artisan: 1, isActive: 1 });
+productSchema.index({ collectionTags: 1, isActive: 1 });
+productSchema.index({ createdAt: -1 });
 
 const Product = mongoose.model("Product", productSchema);
 

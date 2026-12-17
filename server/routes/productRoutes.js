@@ -1,4 +1,3 @@
-
 const express = require("express");
 const router = express.Router();
 
@@ -9,14 +8,17 @@ const upload = require("../middleware/uploadMiddleware");
 const {
   createProduct,
   getAllProducts,
+  getSearchSuggestions,
   getMyProducts,
   updateProduct,
+  updateProductStock,
   deleteProduct,
   getProductDetails
 } = require("../controllers/productController");
 
 // PUBLIC ROUTES
 router.get("/", getAllProducts);
+router.get("/suggestions", getSearchSuggestions);
 
 // ARTISAN ROUTES
 router.get(
@@ -35,6 +37,21 @@ router.post(
 );
 
 router.patch(
+  "/:id/stock",
+  protect,
+  requireApprovedArtisan,
+  updateProductStock
+);
+
+router.patch(
+  "/:id",
+  protect,
+  requireApprovedArtisan,
+  upload.array("images", 5),
+  updateProduct
+);
+
+router.put(
   "/:id",
   protect,
   requireApprovedArtisan,

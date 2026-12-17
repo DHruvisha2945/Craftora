@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 const { randomUUID } = require("crypto");
 
@@ -8,55 +7,147 @@ const Product = require("../models/productModel");
 const Address = require("../models/addressModel");
 const User = require("../models/userModel");
 const Category = require("../models/categoryModel");
+const ArtisanProfile = require("../models/artisanProfileModel");
 
 const createNotification = require("../services/notificationService");
+const {
+  calculateShippingCharge,
+  deriveOrderStatus
+} = require("../services/orderStatusService");
 
-
-// PLACE ORDER / CHECKOUT
+// PLACE UNIFIED MULTI-ARTISAN ORDER / CHECKOUT (COD FIRST)
 const placeOrder = async (req, res) => {
   let session;
 
   try {
-    const { addressId, paymentMethod = "cod" } = req.body;
+    const {
+      addressId,
+      shippingAddress,
+      saveAddress = false,
+      paymentMethod = "cod"
+    } = req.body;
 
-    // VALIDATE ADDRESS ID
-    if (!mongoose.isValidObjectId(addressId)) {
-      return res.status(400).json({
-        success: false,
-        message: "Please select a valid delivery address"
-      });
-    }
-
-    // COD ONLY FOR NOW
-    if (paymentMethod !== "cod") {
+    if (String(paymentMethod).toLowerCase() !== "cod") {
       return res.status(400).json({
         success: false,
         message: "Only Cash on Delivery is currently available"
       });
     }
 
+    if (!addressId && !shippingAddress) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select or enter a valid delivery address"
+      });
+    }
+
+    if (addressId && !mongoose.isValidObjectId(addressId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid delivery address ID"
+      });
+    }
+
     session = await mongoose.startSession();
+    let createdOrder = null;
+    let uniqueArtisanIds = [];
 
-    let createdOrders = [];
-
-    // START DATABASE TRANSACTION
     await session.withTransaction(async () => {
-      // Reset when MongoDB retries transaction
-      createdOrders = [];
+      createdOrder = null;
+      uniqueArtisanIds = [];
 
-      // 1. FIND CUSTOMER ADDRESS
-      const address = await Address.findOne({
-        _id: addressId,
-        customer: req.user._id
-      }).session(session);
+      // 1. RESOLVE DELIVERY ADDRESS
+      let resolvedAddress = null;
 
-      if (!address) {
-        const error = new Error("Delivery address not found");
-        error.statusCode = 404;
-        throw error;
+      if (addressId) {
+        const saved = await Address.findOne({
+          _id: addressId,
+          customer: req.user._id
+        }).session(session);
+
+        if (!saved) {
+          const error = new Error("Delivery address not found");
+          error.statusCode = 404;
+          throw error;
+        }
+
+        resolvedAddress = {
+          fullName: saved.fullName,
+          phone: saved.phone,
+          addressLine: saved.addressLine,
+          landmark: saved.landmark || "",
+          city: saved.city,
+          state: saved.state,
+          pincode: saved.pincode,
+          country: saved.country || "India"
+        };
+      } else {
+        const {
+          fullName,
+          phone,
+          addressLine,
+          landmark = "",
+          city,
+          state,
+          pincode,
+          country = "India"
+        } = shippingAddress || {};
+
+        if (
+          !fullName?.trim() ||
+          !phone?.trim() ||
+          !addressLine?.trim() ||
+          !city?.trim() ||
+          !state?.trim() ||
+          !pincode?.trim()
+        ) {
+          const error = new Error("Please provide all required address details");
+          error.statusCode = 400;
+          throw error;
+        }
+
+        if (!/^[6-9]\d{9}$/.test(phone.trim())) {
+          const error = new Error("Enter a valid 10-digit mobile number");
+          error.statusCode = 400;
+          throw error;
+        }
+
+        if (!/^[1-9]\d{5}$/.test(pincode.trim())) {
+          const error = new Error("Enter a valid 6-digit pincode");
+          error.statusCode = 400;
+          throw error;
+        }
+
+        resolvedAddress = {
+          fullName: fullName.trim(),
+          phone: phone.trim(),
+          addressLine: addressLine.trim(),
+          landmark: String(landmark || "").trim(),
+          city: city.trim(),
+          state: state.trim(),
+          pincode: pincode.trim(),
+          country: String(country || "India").trim()
+        };
+
+        if (saveAddress) {
+          const existingCount = await Address.countDocuments({
+            customer: req.user._id
+          }).session(session);
+
+          await Address.create(
+            [
+              {
+                customer: req.user._id,
+                ...resolvedAddress,
+                isDefault: existingCount === 0
+              }
+            ],
+            { session }
+          );
+        }
       }
 
-      // 2. FIND CUSTOMER CART
+      // 2. LOAD CUSTOMER CART
       const cart = await Cart.findOne({
         customer: req.user._id
       }).session(session);
@@ -67,60 +158,50 @@ const placeOrder = async (req, res) => {
         throw error;
       }
 
-      // Populate cart products
       await cart.populate({
         path: "items.product",
         options: { session }
       });
 
-      // 3. GROUP PRODUCTS BY ARTISAN
-      const artisanGroups = new Map();
+      const orderItems = [];
+      let subtotal = 0;
+      const artisanIdSet = new Set();
 
-      for (const item of cart.items) {
-        const product = item.product;
+      // 3. VERIFY EVERY PRODUCT, CATEGORY, ARTISAN, AND STOCK
+      for (const cartItem of cart.items) {
+        const product = cartItem.product;
 
         if (!product || !product.isActive) {
-          const error = new Error(
-            "One or more products are unavailable"
-          );
+          const error = new Error("One or more products in your bag are unavailable");
           error.statusCode = 400;
           throw error;
         }
 
-        // Validate quantity
-        if (
-          !Number.isInteger(item.quantity) ||
-          item.quantity < 1
-        ) {
+        if (!Number.isInteger(cartItem.quantity) || cartItem.quantity < 1) {
           const error = new Error("Invalid product quantity");
           error.statusCode = 400;
           throw error;
         }
 
-        // CHECK STOCK
-        if (item.quantity > product.stock) {
+        if (cartItem.quantity > product.stock) {
           const error = new Error(
-            `Insufficient stock for ${product.name}`
+            `Insufficient stock for ${product.name} (${product.stock} available)`
           );
           error.statusCode = 400;
           throw error;
         }
 
-        // VERIFY PRODUCT CATEGORY
         const category = await Category.findOne({
           _id: product.category,
           isActive: true
         }).session(session);
 
         if (!category) {
-          const error = new Error(
-            `${product.name} is currently unavailable`
-          );
+          const error = new Error(`${product.name} is currently unavailable`);
           error.statusCode = 400;
           throw error;
         }
 
-        // VERIFY ARTISAN ACCOUNT
         const artisan = await User.findOne({
           _id: product.artisan,
           role: "artisan",
@@ -128,190 +209,145 @@ const placeOrder = async (req, res) => {
         }).session(session);
 
         if (!artisan) {
+          const error = new Error(`${product.name} is currently unavailable`);
+          error.statusCode = 400;
+          throw error;
+        }
+
+        const shopProfile = await ArtisanProfile.findOne({
+          artisan: artisan._id
+        })
+          .select("shopName")
+          .session(session);
+
+        // 4. ATOMICALLY DEDUCT STOCK
+        const updatedProduct = await Product.findOneAndUpdate(
+          {
+            _id: product._id,
+            isActive: true,
+            stock: { $gte: cartItem.quantity }
+          },
+          { $inc: { stock: -cartItem.quantity } },
+          { new: true, session }
+        );
+
+        if (!updatedProduct) {
           const error = new Error(
-            `${product.name} is currently unavailable`
+            `${product.name} is no longer available in the requested quantity`
           );
           error.statusCode = 400;
           throw error;
         }
 
-        const artisanId = product.artisan.toString();
+        const itemTotal = product.price * cartItem.quantity;
+        subtotal += itemTotal;
+        artisanIdSet.add(artisan._id.toString());
 
-        // Create artisan group if it doesn't exist
-        if (!artisanGroups.has(artisanId)) {
-          artisanGroups.set(artisanId, {
-            artisanId,
-            items: [],
-            subtotal: 0
-          });
-        }
-
-        const group = artisanGroups.get(artisanId);
-
-        const itemTotal = product.price * item.quantity;
-
-        group.items.push({
+        orderItems.push({
           product: product._id,
-          artisan: product.artisan,
+          artisan: artisan._id,
+          artisanName: shopProfile?.shopName || artisan.name,
           productName: product.name,
           productImage: product.images?.[0] || "",
           price: product.price,
-          quantity: item.quantity,
-          itemTotal
+          quantity: cartItem.quantity,
+          itemTotal,
+          itemStatus: "pending",
+          statusUpdatedAt: new Date()
         });
-
-        group.subtotal += itemTotal;
       }
 
-      // 4. CREATE CHECKOUT GROUP ID
-      const checkoutGroupId = randomUUID();
+      uniqueArtisanIds = Array.from(artisanIdSet);
 
-      // 5. DEDUCT STOCK AND CREATE ORDERS
-      for (const group of artisanGroups.values()) {
+      const shippingCharge = calculateShippingCharge(subtotal);
+      const totalAmount = subtotal + shippingCharge;
 
-        // Atomically deduct stock
-        for (const item of group.items) {
-          const updatedProduct = await Product.findOneAndUpdate(
-            {
-              _id: item.product,
-              isActive: true,
-              stock: { $gte: item.quantity }
-            },
-            {
-              $inc: {
-                stock: -item.quantity
+      const orderNumber = `ORD-${randomUUID().slice(0, 8).toUpperCase()}`;
+
+      const [newOrder] = await Order.create(
+        [
+          {
+            checkoutGroupId: randomUUID(),
+            orderNumber,
+            customer: req.user._id,
+            items: orderItems,
+            deliveryAddress: resolvedAddress,
+            subtotal,
+            shippingCharge,
+            discount: 0,
+            totalAmount,
+            paymentMethod: "cod",
+            paymentStatus: "pending",
+            orderStatus: "pending",
+            statusHistory: [
+              {
+                status: "pending",
+                note: "Order placed via Cash on Delivery",
+                updatedBy: req.user._id,
+                timestamp: new Date()
               }
-            },
-            {
-              new: true,
-              session
-            }
-          );
-
-          if (!updatedProduct) {
-            const error = new Error(
-              `${item.productName} is no longer available in the requested quantity`
-            );
-            error.statusCode = 400;
-            throw error;
+            ]
           }
-        }
+        ],
+        { session }
+      );
 
-        const subtotal = group.subtotal;
+      createdOrder = newOrder;
 
-        // Create separate order for each artisan
-        const orderData = {
-          checkoutGroupId,
-
-          orderNumber: `ORD-${randomUUID()
-            .slice(0, 8)
-            .toUpperCase()}`,
-
-          customer: req.user._id,
-          artisan: group.artisanId,
-
-          items: group.items,
-
-          deliveryAddress: {
-            fullName: address.fullName,
-            phone: address.phone,
-            addressLine: address.addressLine,
-            landmark: address.landmark,
-            city: address.city,
-            state: address.state,
-            pincode: address.pincode,
-            country: address.country
-          },
-
-          subtotal,
-          shippingCharge: 0,
-          discount: 0,
-          totalAmount: subtotal,
-
-          paymentMethod: "cod",
-          paymentStatus: "pending",
-          orderStatus: "placed"
-        };
-
-        const [newOrder] = await Order.create(
-          [orderData],
-          { session }
-        );
-
-        createdOrders.push(newOrder);
-      }
-
-      // 6. CLEAR CART ONLY AFTER ORDER CREATION
+      // Clear active cart items only after order creation (preserve savedForLater)
       cart.items = [];
       await cart.save({ session });
     });
 
-    // TRANSACTION SUCCESSFUL
-    // Notifications are created AFTER the transaction.
+    // 5. NOTIFICATIONS AFTER COMMIT
+    const admins = await User.find({ role: "admin" }).select("_id");
 
-    const notificationTasks = [];
+    const notificationTasks = [
+      createNotification({
+        recipient: createdOrder.customer,
+        title: "Order placed successfully!",
+        message: `Your order ${createdOrder.orderNumber} (₹${createdOrder.totalAmount.toLocaleString("en-IN")}) has been placed.`,
+        type: "order",
+        relatedOrder: createdOrder._id
+      }),
+      ...uniqueArtisanIds.map((artisanId) =>
+        createNotification({
+          recipient: artisanId,
+          title: "New order item received!",
+          message: `Order ${createdOrder.orderNumber} includes your handmade creation(s). Review and confirm fulfillment.`,
+          type: "order",
+          relatedOrder: createdOrder._id
+        })
+      ),
+      ...admins.map((admin) =>
+        createNotification({
+          recipient: admin._id,
+          title: "New marketplace order",
+          message: `Order ${createdOrder.orderNumber} placed for ₹${createdOrder.totalAmount.toLocaleString("en-IN")}.`,
+          type: "order",
+          relatedOrder: createdOrder._id
+        })
+      )
+    ];
 
-    for (const order of createdOrders) {
+    await Promise.allSettled(notificationTasks);
 
-      // CUSTOMER NOTIFICATION
-      notificationTasks.push(
-        Promise.resolve().then(() =>
-          createNotification({
-            recipient: order.customer,
-            title: "Order placed successfully!",
-            message: `Your order ${order.orderNumber} has been placed successfully.`,
-            type: "order",
-            relatedOrder: order._id
-          })
-        )
-      );
-
-      // ARTISAN NOTIFICATION
-      notificationTasks.push(
-        Promise.resolve().then(() =>
-          createNotification({
-            recipient: order.artisan,
-            title: "New order received!",
-            message: `You have received a new order ${order.orderNumber}. Please check your orders.`,
-            type: "order",
-            relatedOrder: order._id
-          })
-        )
-      );
-    }
-
-    // Notification failure must not make a successful order
-    // appear unsuccessful to the customer.
-    const notificationResults = await Promise.allSettled(
-      notificationTasks
-    );
-
-    notificationResults.forEach((result) => {
-      if (result.status === "rejected") {
-        console.error(
-          "Order notification error:",
-          result.reason
-        );
-      }
-    });
+    const populatedOrder = await Order.findById(createdOrder._id)
+      .populate("items.artisan", "name")
+      .populate("items.product", "name images category");
 
     return res.status(201).json({
       success: true,
       message: "Order placed successfully!",
-      totalOrders: createdOrders.length,
-      orders: createdOrders
+      order: populatedOrder
     });
-
   } catch (error) {
     console.error("Place Order Error:", error);
 
     return res.status(error.statusCode || 500).json({
       success: false,
-      message: error.statusCode
-        ? error.message
-        : "Unable to place order"
+      message: error.statusCode ? error.message : "Unable to place order"
     });
-
   } finally {
     if (session) {
       await session.endSession();
@@ -319,14 +355,12 @@ const placeOrder = async (req, res) => {
   }
 };
 
-
 // GET CUSTOMER ORDER HISTORY
 const getMyOrders = async (req, res) => {
   try {
-    const orders = await Order.find({
-      customer: req.user._id
-    })
-      .populate("artisan", "name")
+    const orders = await Order.find({ customer: req.user._id })
+      .populate("items.artisan", "name")
+      .populate("items.product", "name images category")
       .sort({ createdAt: -1 });
 
     return res.status(200).json({
@@ -334,7 +368,6 @@ const getMyOrders = async (req, res) => {
       total: orders.length,
       orders
     });
-
   } catch (error) {
     console.error("Get My Orders Error:", error);
 
@@ -344,7 +377,6 @@ const getMyOrders = async (req, res) => {
     });
   }
 };
-
 
 // GET SINGLE ORDER DETAILS
 const getOrderDetails = async (req, res) => {
@@ -361,7 +393,9 @@ const getOrderDetails = async (req, res) => {
     const order = await Order.findOne({
       _id: id,
       customer: req.user._id
-    }).populate("artisan", "name");
+    })
+      .populate("items.artisan", "name")
+      .populate("items.product", "name images category");
 
     if (!order) {
       return res.status(404).json({
@@ -374,7 +408,6 @@ const getOrderDetails = async (req, res) => {
       success: true,
       order
     });
-
   } catch (error) {
     console.error("Get Order Details Error:", error);
 
@@ -385,9 +418,126 @@ const getOrderDetails = async (req, res) => {
   }
 };
 
+// CUSTOMER: CANCEL ORDER (ONLY WHEN NO ITEM IS PROCESSING/SHIPPED/DELIVERED)
+const cancelMyOrder = async (req, res) => {
+  let session;
+
+  try {
+    const { id } = req.params;
+    const { reason = "Cancelled by customer" } = req.body || {};
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid order ID"
+      });
+    }
+
+    session = await mongoose.startSession();
+    let updatedOrder = null;
+    let notifiedArtisans = [];
+
+    await session.withTransaction(async () => {
+      const order = await Order.findOne({
+        _id: id,
+        customer: req.user._id
+      }).session(session);
+
+      if (!order) {
+        const error = new Error("Order not found");
+        error.statusCode = 404;
+        throw error;
+      }
+
+      if (order.orderStatus === "cancelled") {
+        const error = new Error("Order is already cancelled");
+        error.statusCode = 400;
+        throw error;
+      }
+
+      const nonCancellable = order.items.some((item) =>
+        ["processing", "shipped", "delivered"].includes(item.itemStatus)
+      );
+
+      if (nonCancellable) {
+        const error = new Error(
+          "Order cannot be cancelled because one or more items are already being prepared or shipped"
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+
+      const artisanIds = new Set();
+
+      for (const item of order.items) {
+        if (item.itemStatus !== "cancelled") {
+          await Product.updateOne(
+            { _id: item.product },
+            { $inc: { stock: item.quantity } },
+            { session }
+          );
+          item.itemStatus = "cancelled";
+          item.cancellationReason = String(reason).trim() || "Cancelled by customer";
+          item.statusUpdatedAt = new Date();
+          artisanIds.add(item.artisan.toString());
+        }
+      }
+
+      notifiedArtisans = Array.from(artisanIds);
+      order.orderStatus = deriveOrderStatus(order.items);
+      order.cancellationReason =
+        String(reason).trim() || "Cancelled by customer";
+      order.statusHistory.push({
+        status: "cancelled",
+        note: order.cancellationReason,
+        updatedBy: req.user._id,
+        timestamp: new Date()
+      });
+
+      await order.save({ session });
+      updatedOrder = order;
+    });
+
+    await Promise.allSettled([
+      createNotification({
+        recipient: updatedOrder.customer,
+        title: "Order cancelled",
+        message: `Your order ${updatedOrder.orderNumber} has been cancelled.`,
+        type: "order",
+        relatedOrder: updatedOrder._id
+      }),
+      ...notifiedArtisans.map((artisanId) =>
+        createNotification({
+          recipient: artisanId,
+          title: "Order cancelled by customer",
+          message: `Order ${updatedOrder.orderNumber} was cancelled by the customer.`,
+          type: "order",
+          relatedOrder: updatedOrder._id
+        })
+      )
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      message: "Order cancelled successfully",
+      order: updatedOrder
+    });
+  } catch (error) {
+    console.error("Cancel Order Error:", error);
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.statusCode ? error.message : "Unable to cancel order"
+    });
+  } finally {
+    if (session) {
+      await session.endSession();
+    }
+  }
+};
 
 module.exports = {
   placeOrder,
   getMyOrders,
-  getOrderDetails
+  getOrderDetails,
+  cancelMyOrder
 };

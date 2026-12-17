@@ -1,4 +1,3 @@
-
 import {
   useCallback,
   useEffect,
@@ -21,18 +20,15 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Extract user from API response
   const extractUser = (response) => {
     return (
       response?.user ||
       response?.data?.user ||
       response?.data?.data?.user ||
-      response?.data ||
       null
     );
   };
 
-  // Load current user
   const loadUser = useCallback(async () => {
     const token = localStorage.getItem("craftoraToken");
 
@@ -54,18 +50,15 @@ export function AuthProvider({ children }) {
 
       setUser(currentUser);
       return currentUser;
-
     } catch {
       logoutUser();
       setUser(null);
       return null;
-
     } finally {
       setLoading(false);
     }
   }, []);
 
-  // Initialize authentication
   useEffect(() => {
     let active = true;
 
@@ -89,14 +82,12 @@ export function AuthProvider({ children }) {
         if (active) {
           setUser(currentUser);
         }
-
       } catch {
         logoutUser();
 
         if (active) {
           setUser(null);
         }
-
       } finally {
         if (active) {
           setLoading(false);
@@ -111,57 +102,66 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  // Login
-  const login = useCallback(async (credentials) => {
-    setLoading(true);
+  const login = useCallback(
+    async (credentials) => {
+      setLoading(true);
 
-    try {
-      const response = await loginUser(credentials);
+      try {
+        const response = await loginUser(credentials);
 
-      const token =
-        response?.token ||
-        response?.data?.token ||
-        response?.data?.data?.token;
+        const token =
+          response?.token ||
+          response?.data?.token ||
+          response?.data?.data?.token;
 
-      if (!token) {
-        throw new Error("Authentication token not received.");
+        if (!token) {
+          throw new Error("Authentication token not received.");
+        }
+
+        localStorage.setItem("craftoraToken", token);
+
+        const loggedInUser = extractUser(response);
+
+        if (loggedInUser) {
+          setUser(loggedInUser);
+        } else {
+          await loadUser();
+        }
+
+        return response;
+      } catch (error) {
+        logoutUser();
+        setUser(null);
+        throw error;
+      } finally {
+        setLoading(false);
       }
+    },
+    [loadUser]
+  );
 
-      localStorage.setItem("craftoraToken", token);
+  const register = useCallback(
+    async (userData) => {
+      const response = await registerUser(userData);
+      const token = response?.token;
+      const createdUser = extractUser(response);
 
-      const loggedInUser = extractUser(response);
-
-      if (loggedInUser) {
-        setUser(loggedInUser);
-      } else {
-        await loadUser();
+      if (token && createdUser) {
+        localStorage.setItem("craftoraToken", token);
+        setUser(createdUser);
       }
 
       return response;
+    },
+    []
+  );
 
-    } catch (error) {
-      logoutUser();
-      setUser(null);
-      throw error;
-
-    } finally {
-      setLoading(false);
-    }
-  }, [loadUser]);
-
-  // Register
-  const register = useCallback(async (userData) => {
-    return await registerUser(userData);
-  }, []);
-
-  // Logout
   const logout = useCallback(() => {
     logoutUser();
     setUser(null);
     setLoading(false);
   }, []);
 
-  // Update profile
   const updateUserProfile = useCallback(async (profileData) => {
     const response = await updateProfile(profileData);
     const updatedUser = extractUser(response);
@@ -173,7 +173,6 @@ export function AuthProvider({ children }) {
     return response;
   }, []);
 
-  // Context value
   const value = useMemo(
     () => ({
       user,
@@ -185,15 +184,7 @@ export function AuthProvider({ children }) {
       refreshUser: loadUser,
       isAuthenticated: Boolean(user),
     }),
-    [
-      user,
-      loading,
-      login,
-      register,
-      logout,
-      updateUserProfile,
-      loadUser,
-    ]
+    [user, loading, login, register, logout, updateUserProfile, loadUser]
   );
 
   return (

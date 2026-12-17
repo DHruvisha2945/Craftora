@@ -1,99 +1,74 @@
-
 import { Link } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
-
-const collections = [
-  {
-    number: "01",
-    name: "The Earth Edit",
-    tagline: "INSPIRED BY NATURE",
-    description:
-      "Rooted in nature, shaped by hands, made to bring warmth to your home.",
-    image:
-      "https://images.unsplash.com/photo-1578749556568-bc2c40e68b61?auto=format&fit=crop&w=900&q=85",
-    slug: "earth-edit",
-  },
-  {
-    number: "02",
-    name: "Everyday Elegance",
-    tagline: "BEAUTY IN EVERY DETAIL",
-    description:
-      "Handcrafted details that make everyday style beautifully yours.",
-    image:
-      "https://images.unsplash.com/photo-1611652022419-a9419f74343d?auto=format&fit=crop&w=900&q=85",
-    slug: "everyday-elegance",
-  },
-  {
-    number: "03",
-    name: "The Festive Edit",
-    tagline: "CELEBRATE WITH CRAFT",
-    description:
-      "Celebrate traditions and special moments with the beauty of handmade.",
-    image:
-      "https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=900&q=85",
-    slug: "festive-edit",
-  },
-  {
-    number: "04",
-    name: "Gifts with Meaning",
-    tagline: "GIVE SOMETHING PERSONAL",
-    description:
-      "Thoughtful handmade treasures that make every occasion unforgettable.",
-    image:
-      "https://images.unsplash.com/photo-1513201099705-a9746e1e201f?auto=format&fit=crop&w=900&q=85",
-    slug: "gifts-with-meaning",
-  },
-
-];
+import { CURATED_COLLECTIONS } from "@/utils/constants";
+import { RevealSection } from "@/components/common/MotionPrimitives";
 
 function CollectionSection() {
   return (
-    <section className="collection-section">
-      
-<div className="collection-heading">
-  <span>OUR CURATED EDITS</span>
-  <h2>A World of Handmade</h2>
-  <p>
-    Explore thoughtfully grouped creations for every style,
-    space and occasion.
-  </p>
-</div>
+    <section className="border-y border-[#1E3557]/10 bg-[#EFE5D3]/65 py-20 lg:py-24">
+      <div className="mx-auto w-[min(1280px,90%)]">
+        <RevealSection className="mb-12 flex flex-wrap items-end justify-between gap-6">
+          <div className="max-w-xl">
+            <span className="font-montserrat text-[11px] font-semibold uppercase tracking-[0.22em] text-[#B85A3A]">
+              Curated Collections
+            </span>
+            <h2 className="mt-3 font-cormorant text-4xl font-medium text-[#1E3557] sm:text-5xl">
+              Edits for Every Space & Ritual
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-[#1E3557]/80">
+              Thoughtfully assembled collections uniting traditional skill with
+              warm, contemporary living.
+            </p>
+          </div>
 
-
-      <div className="collection-grid">
-        {collections.map((collection) => (
           <Link
-            to="/products"
-            className="collection-card"
-            key={collection.slug}
+            to="/collections"
+            className="inline-flex items-center gap-2 border-b border-[#B85A3A] pb-1.5 font-montserrat text-[11px] font-semibold uppercase tracking-[0.14em] text-[#1E3557] hover:text-[#B85A3A]"
           >
-            <div className="collection-image-wrap">
-              <img
-                src={collection.image}
-                alt={collection.name}
-                className="collection-image"
-              />
-              <span className="collection-number">
-                {collection.number}
-              </span>
-            </div>
-
-            <div className="collection-card-content">
-              <span className="collection-tagline">
-                {collection.tagline}
-              </span>
-
-              <h3>{collection.name}</h3>
-
-              <p>{collection.description}</p>
-
-              <span className="collection-link">
-                EXPLORE COLLECTION
-                <ArrowUpRight size={17} />
-              </span>
-            </div>
+            View All Collections <ArrowUpRight className="h-4 w-4" />
           </Link>
-        ))}
+        </RevealSection>
+
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-5">
+          {CURATED_COLLECTIONS.map((collection, idx) => (
+            <RevealSection key={collection.slug} delay={idx * 0.05}>
+              <Link
+                to={`/products?collection=${collection.slug}`}
+                className="group flex h-full flex-col overflow-hidden rounded-sm border border-[#1E3557]/12 bg-[#F7F1E5] transition-shadow hover:shadow-md"
+              >
+                <div className="relative aspect-[3/4] overflow-hidden bg-[#EFE5D3]">
+                  <img
+                    src={collection.image}
+                    alt={collection.name}
+                    loading="lazy"
+                    className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  />
+                  <span className="absolute left-3 top-3 bg-[#1E3557]/85 px-2.5 py-1 font-montserrat text-[10px] font-semibold tracking-[0.16em] text-[#F7F1E5]">
+                    {collection.number}
+                  </span>
+                </div>
+
+                <div className="flex flex-1 flex-col justify-between p-4">
+                  <div>
+                    <span className="font-montserrat text-[9px] font-semibold uppercase tracking-[0.16em] text-[#B85A3A]">
+                      {collection.tagline}
+                    </span>
+                    <h3 className="mt-1.5 font-cormorant text-2xl font-semibold text-[#1E3557]">
+                      {collection.name}
+                    </h3>
+                    <p className="mt-2 text-xs leading-relaxed text-[#1E3557]/75">
+                      {collection.description}
+                    </p>
+                  </div>
+
+                  <span className="mt-4 inline-flex items-center gap-1.5 font-montserrat text-[10px] font-semibold uppercase tracking-[0.14em] text-[#B85A3A] group-hover:text-[#964428]">
+                    Explore Edit <ArrowUpRight className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+              </Link>
+            </RevealSection>
+          ))}
+        </div>
       </div>
     </section>
   );

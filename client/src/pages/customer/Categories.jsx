@@ -1,56 +1,62 @@
-
 import { Link } from "react-router-dom";
-import products from "../../data/products";
-
-const categories = [
-  "Handmade Jewellery",
-  "Fashion & Accessories",
-  "Pottery & Ceramics",
-  "Art & Paintings",
-  "Home Decor",
-  "Gifts & Lifestyle"
-];
+import { ArrowUpRight } from "lucide-react";
+import { PRODUCT_CATEGORIES } from "@/utils/constants";
+import { PageTransition, RevealSection } from "@/components/common/MotionPrimitives";
 
 function Categories() {
   return (
-    <main className="categories-page">
-      <header className="categories-page-heading">
-        <span>EXPLORE OUR COLLECTION</span>
-        <h1>Shop by Category</h1>
-        <p>Discover thoughtfully made creations across six categories.</p>
-      </header>
+    <PageTransition>
+      <main className="bg-[#F7F1E5] py-16">
+        <div className="mx-auto w-[min(1280px,92%)]">
+          <header className="mx-auto mb-12 max-w-2xl text-center">
+            <span className="font-montserrat text-[11px] font-semibold uppercase tracking-[0.22em] text-[#B85A3A]">
+              Explore by Discipline
+            </span>
+            <h1 className="mt-2 font-cormorant text-5xl font-medium text-[#1E3557]">
+              Shop by Category
+            </h1>
+            <p className="mt-3 text-sm text-[#1E3557]/80">
+              Six curated craft categories celebrating India&apos;s finest handmade creations.
+            </p>
+          </header>
 
-      <div className="categories-page-grid">
-        {categories.map((category) => {
-          const categoryProducts = products.filter(
-            (product) =>
-              product.category?.trim().toLowerCase() ===
-              category.trim().toLowerCase()
-          );
-
-          return (
-            <Link
-              to={`/products?category=${encodeURIComponent(category)}`}
-              className="category-page-card"
-              key={category}
-            >
-              <div className="category-page-image">
-                <img
-                  src={categoryProducts[0]?.image}
-                  alt={category}
-                />
-              </div>
-
-              <div className="category-page-info">
-                <h2>{category}</h2>
-                <p>{categoryProducts.length} handmade creations</p>
-                <span>EXPLORE CATEGORY ↗</span>
-              </div>
-            </Link>
-          );
-        })}
-      </div>
-    </main>
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {PRODUCT_CATEGORIES.map((category, idx) => (
+              <RevealSection key={category.slug} delay={idx * 0.05}>
+                <Link
+                  to={`/products?category=${encodeURIComponent(category.name)}`}
+                  className="group relative block aspect-[4/3] overflow-hidden rounded-sm bg-[#1E3557]"
+                >
+                  <img
+                    src={category.image}
+                    alt={category.name}
+                    className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  />
+                  <div
+                    className="absolute inset-0"
+                    style={{
+                      background:
+                        "linear-gradient(to top, rgba(30, 53, 87, 0.92), rgba(30, 53, 87, 0.3), transparent)",
+                    }}
+                  />
+                  <div className="absolute inset-x-6 bottom-6 z-10 flex items-end justify-between text-[#F7F1E5]">
+                    <div>
+                      <span className="font-montserrat text-[10px] uppercase tracking-[0.18em] text-[#C59B27]">
+                        {category.tagline}
+                      </span>
+                      <h2 className="mt-1 font-cormorant text-3xl font-semibold text-[#F7F1E5]">
+                        {category.name}
+                      </h2>
+                    </div>
+                    <ArrowUpRight className="h-5 w-5 text-[#F7F1E5]" />
+                  </div>
+                </Link>
+              </RevealSection>
+            ))}
+          </div>
+        </div>
+      </main>
+    </PageTransition>
   );
 }
 

@@ -3,10 +3,10 @@
 ========================================= */
 
 :root {
-  --warm-alabaster: #F7F3EB;
-  --deep-indigo: #1D3557;
-  --charcoal-espresso: #38302E;
-  --antique-brass: #B58338;
+  --warm-alabaster: #F7F1E5;`r`n  --soft-parchment: #EFE5D3;`r`n  --terracotta-clay: #B85A3A;`r`n  --burnt-sienna: #964428;
+  --deep-indigo: #1E3557;
+  --charcoal-espresso: #1E3557;
+  --antique-brass: #B85A3A;
 }
 
 /* COMMON */
@@ -109,7 +109,7 @@
   top: 0;
   z-index: 100;
   background: var(--warm-alabaster);
-  border-bottom: 1px solid rgba(181, 131, 56, 0.25);
+  border-bottom: 1px solid rgba(184, 90, 58, 0.25);
 }
 
 .announcement-bar {
@@ -202,9 +202,9 @@
   inset: 0;
   background: linear-gradient(
     90deg,
-    rgba(29, 53, 87, 0.88),
-    rgba(29, 53, 87, 0.48),
-    rgba(29, 53, 87, 0.08)
+    rgba(30, 53, 87, 0.88),
+    rgba(30, 53, 87, 0.48),
+    rgba(30, 53, 87, 0.08)
   );
 }
 
@@ -270,8 +270,8 @@
   color: var(--warm-alabaster);
   background: linear-gradient(
     90deg,
-    rgba(29, 53, 87, 0.82),
-    rgba(29, 53, 87, 0.35),
+    rgba(30, 53, 87, 0.82),
+    rgba(30, 53, 87, 0.35),
     transparent
   );
 }
@@ -357,8 +357,8 @@
   z-index: 1;
   background: linear-gradient(
     to top,
-    rgba(29, 53, 87, 0.9),
-    rgba(29, 53, 87, 0.35),
+    rgba(30, 53, 87, 0.9),
+    rgba(30, 53, 87, 0.35),
     transparent
   );
   content: "";
@@ -492,7 +492,7 @@
   width: 100%;
   aspect-ratio: 3 / 4;
   overflow: hidden;
-  background: #e8e0d4;
+  background: #EFE5D3;
 }
 
 .collection-image {
@@ -588,7 +588,7 @@
   width: 100%;
   aspect-ratio: 4 / 5;
   overflow: hidden;
-  background: #eee8df;
+  background: #EFE5D3;
 }
 
 .artisan-image {
@@ -716,7 +716,7 @@
   position: relative;
   height: 310px;
   overflow: hidden;
-  background: #e8e0d4;
+  background: #EFE5D3;
 }
 
 .trending-image-wrap > a {
@@ -1056,7 +1056,7 @@
   width: 100%;
   aspect-ratio: 4 / 3;
   overflow: hidden;
-  background: #E8E0D4;
+  background: #EFE5D3;
 }
 
 .craft-story-image {
@@ -1139,10 +1139,10 @@
   background:
     radial-gradient(
       circle at 85% 20%,
-      rgba(181, 131, 56, 0.16),
+      rgba(184, 90, 58, 0.16),
       transparent 35%
     ),
-    linear-gradient(115deg, #1D3557, #263E5D);
+    linear-gradient(115deg, #1E3557, #263E5D);
 }
 
 .our-story-content {
@@ -1353,7 +1353,7 @@
   margin: 60px auto;
   padding: 35px;
   background: var(--warm-alabaster);
-  border: 1px solid rgba(181, 131, 56, 0.35);
+  border: 1px solid rgba(184, 90, 58, 0.35);
 }
 
 .form-group {
@@ -1373,7 +1373,7 @@
 .form-group select {
   width: 100%;
   padding: 13px;
-  border: 1px solid rgba(181, 131, 56, 0.5);
+  border: 1px solid rgba(184, 90, 58, 0.5);
   outline: none;
   background: var(--warm-alabaster);
   color: var(--charcoal-espresso);
@@ -1389,7 +1389,7 @@
 
 .filter-sidebar {
   padding: 25px;
-  border: 1px solid rgba(181, 131, 56, 0.3);
+  border: 1px solid rgba(184, 90, 58, 0.3);
   background: var(--warm-alabaster);
 }
 
@@ -1415,7 +1415,7 @@
 .filter-group {
   margin-bottom: 28px;
   padding-bottom: 22px;
-  border-bottom: 1px solid rgba(181, 131, 56, 0.3);
+  border-bottom: 1px solid rgba(184, 90, 58, 0.3);
 }
 
 .filter-group h4 {
@@ -1442,7 +1442,7 @@
 .filter-group select {
   width: 100%;
   padding: 12px;
-  border: 1px solid rgba(181, 131, 56, 0.4);
+  border: 1px solid rgba(184, 90, 58, 0.4);
   background: var(--warm-alabaster);
   color: var(--charcoal-espresso);
 }
@@ -1521,7 +1521,7 @@
   position: relative;
   width: 100%;
   aspect-ratio: 4 / 5;
-  background: #E8E0D4;
+  background: #EFE5D3;
   overflow: hidden;
 }
 
@@ -1658,7 +1658,7 @@
   width: 100%;
   aspect-ratio: 1 / 1;
   overflow: hidden;
-  background: rgba(181, 131, 56, 0.08);
+  background: rgba(184, 90, 58, 0.08);
 }
 
 .product-detail-main-image img {
@@ -1887,7 +1887,7 @@
   flex-direction: column;
   justify-content: flex-end;
   padding: 25px;
-  background: linear-gradient(transparent, rgba(29, 53, 87, 0.88));
+  background: linear-gradient(transparent, rgba(30, 53, 87, 0.88));
 }
 
 .categories-page-overlay h2 {
@@ -1914,7 +1914,7 @@
   width: 100%;
   aspect-ratio: 4 / 3;
   overflow: hidden;
-  background: #e8e0d4;
+  background: #EFE5D3;
 }
 
 .category-page-image img {
@@ -2068,7 +2068,7 @@
 
 .cart-summary {
   padding: 25px;
-  background: rgba(181, 131, 56, 0.08);
+  background: rgba(184, 90, 58, 0.08);
 }
 
 .cart-summary h2 {
@@ -2126,7 +2126,7 @@
   display: block;
   aspect-ratio: 4 / 5;
   overflow: hidden;
-  background: rgba(181, 131, 56, 0.08);
+  background: rgba(184, 90, 58, 0.08);
 }
 
 .wishlist-image img {
@@ -2251,7 +2251,7 @@
 
 .checkout-summary {
   padding: 25px;
-  background: rgba(181, 131, 56, 0.08);
+  background: rgba(184, 90, 58, 0.08);
 }
 
 .checkout-summary-item,
@@ -2304,7 +2304,7 @@
   padding: 55px 30px;
   text-align: center;
   color: var(--deep-indigo);
-  background: rgba(181, 131, 56, 0.08);
+  background: rgba(184, 90, 58, 0.08);
 }
 
 .order-success-card > svg {
@@ -2412,7 +2412,7 @@
 .order-status {
   padding: 7px 12px;
   border: 1px solid var(--antique-brass);
-  background: rgba(181, 131, 56, 0.15);
+  background: rgba(184, 90, 58, 0.15);
   color: var(--deep-indigo);
   font-size: 0.75rem;
   text-transform: capitalize;
@@ -2595,7 +2595,7 @@
 
 .form-success {
   padding: 12px;
-  background: rgba(181, 131, 56, 0.12);
+  background: rgba(184, 90, 58, 0.12);
   color: var(--deep-indigo);
   font-size: 0.85rem;
 }
@@ -2811,7 +2811,7 @@
 .artisan-product-card {
   overflow: hidden;
   background: var(--warm-alabaster);
-  border: 1px solid rgba(29, 53, 87, 0.13);
+  border: 1px solid rgba(30, 53, 87, 0.13);
 }
 
 .artisan-product-card > img {
@@ -2867,7 +2867,7 @@
   max-width: 760px;
   padding: 30px;
   background: var(--warm-alabaster);
-  border: 1px solid rgba(29, 53, 87, 0.15);
+  border: 1px solid rgba(30, 53, 87, 0.15);
   display: grid;
   gap: 22px;
 }
@@ -2884,7 +2884,7 @@
 .artisan-form select {
   width: 100%;
   padding: 13px 14px;
-  border: 1px solid rgba(29, 53, 87, 0.25);
+  border: 1px solid rgba(30, 53, 87, 0.25);
   background: var(--warm-alabaster);
   color: var(--charcoal-espresso);
   font: inherit;
@@ -2913,7 +2913,7 @@
 .inventory-table-wrap {
   overflow-x: auto;
   background: var(--warm-alabaster);
-  border: 1px solid rgba(29, 53, 87, 0.15);
+  border: 1px solid rgba(30, 53, 87, 0.15);
 }
 
 .inventory-table {
@@ -2925,7 +2925,7 @@
 .inventory-table th,
 .inventory-table td {
   padding: 17px 20px;
-  border-bottom: 1px solid rgba(29, 53, 87, 0.12);
+  border-bottom: 1px solid rgba(30, 53, 87, 0.12);
   text-align: left;
 }
 
@@ -2939,7 +2939,7 @@
 .inventory-table td input,
 .artisan-order-bottom select {
   padding: 9px 12px;
-  border: 1px solid rgba(29, 53, 87, 0.25);
+  border: 1px solid rgba(30, 53, 87, 0.25);
   background: var(--warm-alabaster);
   color: var(--charcoal-espresso);
   font: inherit;
@@ -2964,7 +2964,7 @@
 .artisan-order-card {
   padding: 24px;
   background: var(--warm-alabaster);
-  border: 1px solid rgba(29, 53, 87, 0.15);
+  border: 1px solid rgba(30, 53, 87, 0.15);
 }
 
 .artisan-order-top,
@@ -2987,8 +2987,8 @@
 
 .artisan-order-items {
   padding: 15px 0;
-  border-top: 1px solid rgba(29, 53, 87, 0.12);
-  border-bottom: 1px solid rgba(29, 53, 87, 0.12);
+  border-top: 1px solid rgba(30, 53, 87, 0.12);
+  border-bottom: 1px solid rgba(30, 53, 87, 0.12);
 }
 
 .artisan-order-items > div {
@@ -3019,7 +3019,7 @@
   display: block;
   padding: 27px;
   background: var(--warm-alabaster);
-  border: 1px solid rgba(29, 53, 87, 0.15);
+  border: 1px solid rgba(30, 53, 87, 0.15);
   color: var(--charcoal-espresso);
   text-decoration: none;
   transition: border-color 0.2s, transform 0.2s;
@@ -3063,7 +3063,7 @@
 .admin-table-wrap {
   overflow-x: auto;
   background: var(--warm-alabaster);
-  border: 1px solid rgba(29, 53, 87, 0.15);
+  border: 1px solid rgba(30, 53, 87, 0.15);
 }
 
 .admin-table {
@@ -3075,7 +3075,7 @@
 .admin-table th,
 .admin-table td {
   padding: 17px 20px;
-  border-bottom: 1px solid rgba(29, 53, 87, 0.12);
+  border-bottom: 1px solid rgba(30, 53, 87, 0.12);
   text-align: left;
 }
 
@@ -3120,7 +3120,7 @@
   gap: 25px;
   padding: 26px;
   background: var(--warm-alabaster);
-  border: 1px solid rgba(29, 53, 87, 0.15);
+  border: 1px solid rgba(30, 53, 87, 0.15);
 }
 
 .approval-card-content h2 {
@@ -3186,7 +3186,7 @@
   gap: 18px;
   padding: 22px;
   background: var(--warm-alabaster);
-  border: 1px solid rgba(29, 53, 87, 0.15);
+  border: 1px solid rgba(30, 53, 87, 0.15);
 }
 
 .notification-card.unread {
@@ -3266,7 +3266,7 @@
   position: relative;
   overflow: hidden;
   background:
-    linear-gradient(0deg, rgba(29, 53, 87, .88), rgba(29, 53, 87, .12)),
+    linear-gradient(0deg, rgba(30, 53, 87, .88), rgba(30, 53, 87, .12)),
     url("/images/auth/craftora-auth.jpg") center/cover no-repeat,
     var(--deep-indigo);
 }

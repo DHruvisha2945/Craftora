@@ -1,72 +1,127 @@
-
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=DM+Sans:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
 :root {
-  --warm-alabaster: #F7F3EB;
-  --deep-indigo: #1D3557;
-  --charcoal-espresso: #38302E;
-  --antique-brass: #B58338;
+  /* Approved Craftora Brand Palette */
+  --warm-ivory: #F7F1E5;
+  --soft-parchment: #EFE5D3;
+  --deep-indigo: #1E3557;
+  --terracotta-clay: #B85A3A;
+  --burnt-sienna: #964428;
+  --antique-brass: #C59B27;
 
-  --font-heading: 'Cormorant Garamond', serif;
-  --font-body: 'DM Sans', sans-serif;
-  --font-label: 'Montserrat', sans-serif;
+  /* Backward-compatible aliases mapped strictly to approved palette */
+  --warm-alabaster: #F7F1E5;
+  --charcoal-espresso: #1E3557;
+
+  /* Fonts */
+  --font-heading: 'Cormorant Garamond', Georgia, serif;
+  --font-body: 'DM Sans', system-ui, sans-serif;
+  --font-label: 'Montserrat', system-ui, sans-serif;
+
+  /* shadcn/ui semantic tokens mapped to Craftora palette */
+  --background: #F7F1E5;
+  --foreground: #1E3557;
+  --card: #EFE5D3;
+  --card-foreground: #1E3557;
+  --popover: #F7F1E5;
+  --popover-foreground: #1E3557;
+  --primary: #B85A3A;
+  --primary-foreground: #F7F1E5;
+  --secondary: #EFE5D3;
+  --secondary-foreground: #1E3557;
+  --muted: #EFE5D3;
+  --muted-foreground: rgba(30, 53, 87, 0.72);
+  --accent: #C59B27;
+  --accent-foreground: #1E3557;
+  --destructive: #964428;
+  --destructive-foreground: #F7F1E5;
+  --border: rgba(30, 53, 87, 0.16);
+  --input: rgba(30, 53, 87, 0.22);
+  --ring: #B85A3A;
+  --radius: 0.375rem;
 }
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --font-sans: var(--font-body);
+  --font-serif: var(--font-heading);
+  --font-heading: var(--font-heading);
+  --font-body: var(--font-body);
+  --font-label: var(--font-label);
 }
 
-html {
-  scroll-behavior: smooth;
-  scroll-padding-top: 90px;
-}
+@layer base {
+  * {
+    box-sizing: border-box;
+    border-color: var(--border);
+  }
 
-body {
-  background: var(--warm-alabaster);
-  color: var(--charcoal-espresso);
-  font-family: var(--font-body);
-  line-height: 1.6;
-  -webkit-font-smoothing: antialiased;
-}
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 90px;
+  }
 
-h1, h2, h3, h4, h5, h6 {
-  color: var(--deep-indigo);
-  font-family: var(--font-heading);
-  font-weight: 500;
-  line-height: 1.15;
-}
+  body {
+    background-color: #F7F1E5;
+    color: #1E3557;
+    font-family: var(--font-body);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
 
-h1 { font-size: clamp(3rem, 6vw, 5.5rem); }
-h2 { font-size: clamp(2.3rem, 4vw, 3.5rem); }
-h3 { font-size: clamp(1.6rem, 2.5vw, 2.2rem); }
+  h1, h2, h3, h4, h5, h6 {
+    color: #1E3557;
+    font-family: var(--font-heading);
+    font-weight: 500;
+    line-height: 1.15;
+  }
 
-p {
-  color: var(--charcoal-espresso);
-}
+  button {
+    cursor: pointer;
+  }
 
-a {
-  color: var(--deep-indigo);
-  text-decoration: none;
-}
-
-button, input, textarea, select {
-  font: inherit;
-}
-
-button {
-  cursor: pointer;
-}
-
-img {
-  display: block;
-  max-width: 100%;
+  img {
+    display: block;
+    max-width: 100%;
+  }
 }
 
 #root {
   min-height: 100vh;
+}
+
+.font-cormorant {
+  font-family: var(--font-heading);
+}
+
+.font-dm-sans {
+  font-family: var(--font-body);
+}
+
+.font-montserrat {
+  font-family: var(--font-label);
 }
 
 .craftora-heading {
@@ -91,27 +146,29 @@ img {
   justify-content: center;
   gap: 10px;
   padding: 13px 28px;
-  border: 1px solid var(--antique-brass);
-  background: var(--antique-brass);
-  color: var(--warm-alabaster);
+  border: 1px solid #B85A3A;
+  background: #B85A3A;
+  color: #F7F1E5;
+  font-family: var(--font-label);
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  transition: 0.3s ease;
+  transition: background-color 0.25s ease, border-color 0.25s ease, transform 0.2s ease;
 }
 
 .craftora-button:hover {
-  background: var(--deep-indigo);
-  border-color: var(--deep-indigo);
+  background: #964428;
+  border-color: #964428;
 }
 
 ::selection {
-  background: var(--antique-brass);
-  color: var(--warm-alabaster);
+  background: #C59B27;
+  color: #F7F1E5;
 }
 
-@media (max-width: 768px) {
-  h1 { font-size: clamp(2.5rem, 10vw, 4rem); }
-  h2 { font-size: clamp(2rem, 8vw, 3rem); }
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }

@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 
 const artisanProfileSchema = new mongoose.Schema(
@@ -17,11 +16,25 @@ const artisanProfileSchema = new mongoose.Schema(
       maxlength: 80
     },
 
+    tagline: {
+      type: String,
+      trim: true,
+      maxlength: 140,
+      default: ""
+    },
+
     description: {
       type: String,
       required: true,
       trim: true,
       maxlength: 1000
+    },
+
+    story: {
+      type: String,
+      trim: true,
+      maxlength: 2500,
+      default: ""
     },
 
     profileImage: {

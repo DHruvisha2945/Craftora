@@ -1,4 +1,3 @@
-
 const express = require("express");
 const router = express.Router();
 
@@ -10,25 +9,24 @@ const {
   getCart,
   updateCartQuantity,
   removeFromCart,
-  clearCart
+  clearCart,
+  saveForLater,
+  moveSavedToCart,
+  removeSavedItem,
+  syncCart
 } = require("../controllers/cartController");
 
-// All cart routes require customer login
 router.use(protect, authorizeRoles("customer"));
 
-// Add product to cart
 router.post("/", addToCart);
-
-// View my cart
+router.post("/sync", syncCart);
 router.get("/", getCart);
-
-// Update product quantity
 router.patch("/:productId", updateCartQuantity);
-
-// Remove one product
 router.delete("/:productId", removeFromCart);
-
-// Clear entire cart
 router.delete("/", clearCart);
+
+router.post("/save-for-later/:productId", saveForLater);
+router.post("/move-to-cart/:productId", moveSavedToCart);
+router.delete("/saved/:productId", removeSavedItem);
 
 module.exports = router;

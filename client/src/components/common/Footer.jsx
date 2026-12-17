@@ -1,94 +1,143 @@
-
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
+import { ArrowRight } from "lucide-react";
 
-import { useAuth } from "../../context/useAuth";
-
-function FacebookIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
-      <path d="M13.5 21v-8h2.7l.4-3.1h-3.1V8c0-.9.3-1.5 1.6-1.5h1.7V3.7c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3v2H7.3V13h2.8v8z" />
-    </svg>
-  );
-}
-
-function PinterestIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
-      <path d="M12 2a10 10 0 0 0-3.64 19.32c-.02-.83 0-1.82.2-2.72l1.3-5.52s-.33-.66-.33-1.64c0-1.54.9-2.69 2.03-2.69.96 0 1.42.72 1.42 1.58 0 .96-.61 2.4-.92 3.73-.26 1.12.56 2.03 1.66 2.03 1.99 0 3.53-2.1 3.53-5.13 0-2.68-1.93-4.55-4.69-4.55-3.2 0-5.08 2.4-5.08 4.88 0 .97.37 2.02.83 2.59.09.11.1.21.07.33l-.31 1.25c-.05.2-.16.24-.37.14-1.4-.65-2.28-2.7-2.28-4.35 0-3.54 2.57-6.8 7.4-6.8 3.88 0 6.9 2.77 6.9 6.47 0 3.86-2.43 6.96-5.8 6.96-1.13 0-2.2-.59-2.56-1.29l-.7 2.67c-.25.97-.94 2.18-1.4 2.92A10 10 0 1 0 12 2z" />
-    </svg>
-  );
-}
-
-function InstagramIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <rect x="3" y="3" width="18" height="18" rx="5" />
-      <circle cx="12" cy="12" r="4" />
-      <circle cx="18" cy="6" r="1" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
+import { useAuth } from "@/context/useAuth";
+import { subscribeNewsletter } from "@/services/userService";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 
 function Footer() {
   const { user } = useAuth();
+  const [email, setEmail] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const accountPath = user ? "/profile" : "/login";
   const ordersPath = user ? "/my-orders" : "/login";
 
-  return (
-    <footer className="craftora-footer">
-      <div className="footer-main">
-        <div className="footer-brand">
-          <Link to="/" className="footer-logo">
-            CRAFTORA<span>.</span>
-          </Link>
+  const handleSubscribe = async (e) => {
+    e.preventDefault();
+    if (!email.trim()) return;
 
-          <p>
-            Celebrating the beauty of Indian craftsmanship.
-            Every handmade creation carries a story worth sharing.
+    try {
+      setSubmitting(true);
+      const res = await subscribeNewsletter(email.trim(), "footer");
+      toast.success(res.message || "Subscribed to Craftora dispatches!");
+      setEmail("");
+    } catch (err) {
+      toast.error(
+        err?.response?.data?.message || "Please enter a valid email address."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <footer className="border-t border-[#C59B27]/25 bg-[#1E3557] text-[#F7F1E5]">
+      <div className="mx-auto grid w-[min(1280px,90%)] grid-cols-1 gap-10 py-16 md:grid-cols-2 lg:grid-cols-5">
+        <div className="lg:col-span-2">
+          <Link
+            to="/"
+            className="font-cormorant text-4xl font-bold tracking-[0.06em] text-[#F7F1E5]"
+          >
+            CRAFTORA<span className="text-[#C59B27]">.</span>
+          </Link>
+          <p className="mt-4 max-w-sm text-sm leading-relaxed text-[#F7F1E5]/80">
+            Made by hand. Meant to be cherished. Celebrating authentic Indian
+            craftsmanship and connecting independent makers directly with thoughtful homes.
           </p>
 
-          <div className="footer-socials">
-            <a href="https://www.facebook.com/" target="_blank" rel="noreferrer" aria-label="Facebook">
-              <FacebookIcon />
-            </a>
-
-            <a href="https://www.instagram.com/" target="_blank" rel="noreferrer" aria-label="Instagram">
-              <InstagramIcon />
-            </a>
-
-            <a href="https://www.pinterest.com/" target="_blank" rel="noreferrer" aria-label="Pinterest">
-              <PinterestIcon />
-            </a>
-          </div>
+          <form onSubmit={handleSubscribe} className="mt-6 max-w-md">
+            <p className="mb-2 font-montserrat text-[10px] font-semibold uppercase tracking-[0.18em] text-[#C59B27]">
+              Studio Dispatches & Craft Stories
+            </p>
+            <div className="flex gap-2">
+              <Input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Enter your email address"
+                className="border-[#F7F1E5]/25 bg-[#F7F1E5]/10 text-[#F7F1E5] placeholder:text-[#F7F1E5]/55 focus-visible:border-[#C59B27]"
+              />
+              <Button type="submit" disabled={submitting} className="shrink-0">
+                {submitting ? "Saving..." : "Join"}
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </form>
         </div>
 
-        <div className="footer-column">
-          <h4>EXPLORE</h4>
-          <Link to="/">Home</Link>
-          <Link to="/products">Shop All</Link>
-          <Link to="/collections">Collections</Link>
-          <Link to="/artisans">Our Artisans</Link>
+        <div className="flex flex-col gap-2.5 text-sm">
+          <h4 className="mb-1 font-montserrat text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C59B27]">
+            Explore
+          </h4>
+          <Link to="/" className="text-[#F7F1E5]/80 hover:text-[#F7F1E5]">
+            Home
+          </Link>
+          <Link to="/products" className="text-[#F7F1E5]/80 hover:text-[#F7F1E5]">
+            Shop All
+          </Link>
+          <Link to="/collections" className="text-[#F7F1E5]/80 hover:text-[#F7F1E5]">
+            Collections
+          </Link>
+          <Link to="/artisans" className="text-[#F7F1E5]/80 hover:text-[#F7F1E5]">
+            Our Artisans
+          </Link>
+          <Link to="/about" className="text-[#F7F1E5]/80 hover:text-[#F7F1E5]">
+            Our Story
+          </Link>
         </div>
 
-        <div className="footer-column">
-          <h4>YOUR ACCOUNT</h4>
-          {!user && <Link to="/register">Create Account</Link>}
-          <Link to={accountPath}>My Account</Link>
-          <Link to={user ? "/wishlist" : "/login"}>Wishlist</Link>
-          <Link to={user ? "/cart" : "/login"}>Shopping Cart</Link>
-          <Link to={ordersPath}>My Orders</Link>
+        <div className="flex flex-col gap-2.5 text-sm">
+          <h4 className="mb-1 font-montserrat text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C59B27]">
+            Your Account
+          </h4>
+          {!user && (
+            <Link to="/register" className="text-[#F7F1E5]/80 hover:text-[#F7F1E5]">
+              Create Account
+            </Link>
+          )}
+          <Link to={accountPath} className="text-[#F7F1E5]/80 hover:text-[#F7F1E5]">
+            My Account
+          </Link>
+          <Link to="/wishlist" className="text-[#F7F1E5]/80 hover:text-[#F7F1E5]">
+            Wishlist
+          </Link>
+          <Link to="/cart" className="text-[#F7F1E5]/80 hover:text-[#F7F1E5]">
+            Shopping Bag
+          </Link>
+          <Link to={ordersPath} className="text-[#F7F1E5]/80 hover:text-[#F7F1E5]">
+            My Orders
+          </Link>
         </div>
 
-        <div className="footer-column">
-          <h4>CRAFTORA</h4>
-          <Link to="/about">Our Story</Link>
-          <a href="mailto:hello@craftora.com">Contact Us</a>
+        <div className="flex flex-col gap-2.5 text-sm">
+          <h4 className="mb-1 font-montserrat text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C59B27]">
+            Policies & Care
+          </h4>
+          <Link to="/contact" className="text-[#F7F1E5]/80 hover:text-[#F7F1E5]">
+            Contact Us
+          </Link>
+          <Link to="/shipping-policy" className="text-[#F7F1E5]/80 hover:text-[#F7F1E5]">
+            Shipping Policy
+          </Link>
+          <Link to="/return-policy" className="text-[#F7F1E5]/80 hover:text-[#F7F1E5]">
+            Return Policy
+          </Link>
+          <Link to="/privacy-policy" className="text-[#F7F1E5]/80 hover:text-[#F7F1E5]">
+            Privacy Policy
+          </Link>
+          <Link to="/terms" className="text-[#F7F1E5]/80 hover:text-[#F7F1E5]">
+            Terms & Conditions
+          </Link>
         </div>
       </div>
 
-      <div className="footer-bottom">
-        <p>© 2026 Craftora. All rights reserved.</p>
+      <div className="border-t border-[#F7F1E5]/12 py-5 text-center text-xs text-[#F7F1E5]/65">
+        © {new Date().getFullYear()} Craftora · Behind every creation, there is a creator.
       </div>
     </footer>
   );
