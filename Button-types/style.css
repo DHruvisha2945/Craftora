@@ -1,0 +1,45 @@
+/* 1. Basic Button */
+.basic {
+    background-color: blue;
+    color: white;
+    padding: 10px 20px;
+    border: none;
+}
+
+/* 2. Outline Button */
+.outline {
+    background-color: transparent;
+    color: blue;
+    border: 2px solid blue;
+    padding: 10px 20px;
+}
+
+/* 3. Rounded Button */
+.rounded {
+    background-color: green;
+    color: white;
+    padding: 10px 20px;
+    border: none;
+    border-radius: 25px;
+}
+
+/* 4. Gradient Button */
+    .gradient {
+    background: linear-gradient(
+        to right,
+        pink,
+        purple,
+        blue,
+        cyan
+    );
+}
+
+
+/* 5. Shadow Button */
+.shadow {
+    background-color: orange;
+    color: white;
+    padding: 10px 20px;
+    border: none;
+    box-shadow: 0 4px 8px gray;
+}

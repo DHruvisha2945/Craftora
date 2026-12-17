@@ -1,0 +1,13 @@
+$kind: http-request
+name: http://localhost:5000/api/auth/register
+description: ""
+url: http://localhost:5000/api/admin/artisans/6b22e7ab3504ccccaa6142aa/status
+method: PATCH
+body:
+  type: json
+  content: "{\r\n  \"status\": \"approved\"\r\n}"
+auth:
+  type: bearer
+  credentials:
+    token: "{{json_web_token_1egn}}"
+order: 2000
