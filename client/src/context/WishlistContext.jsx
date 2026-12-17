@@ -50,14 +50,14 @@ export function WishlistProvider({ children }) {
   }, [items, isCustomer]);
 
   useEffect(() => {
-    if (!isCustomer) {
-      if (!user) setItems(readWishlist());
-      return;
-    }
-
     let active = true;
 
     const loadAndSync = async () => {
+      if (!isCustomer) {
+        if (!user && active) setItems(readWishlist());
+        return;
+      }
+
       try {
         const guestIds = readWishlist()
           .map(getProductId)

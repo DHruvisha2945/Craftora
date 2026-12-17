@@ -40,12 +40,10 @@ function Artisans() {
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState("");
 
-  const loadArtisans = async () => {
+  const loadArtisans = async (filterVal = statusFilter) => {
     try {
       setLoading(true);
-      const res = await getAdminArtisans(
-        statusFilter === "all" ? "" : statusFilter
-      );
+      const res = await getAdminArtisans(filterVal === "all" ? "" : filterVal);
       setArtisans(res?.artisans || []);
     } catch {
       toast.error("Unable to load artisans.");
@@ -55,7 +53,20 @@ function Artisans() {
   };
 
   useEffect(() => {
-    loadArtisans();
+    let active = true;
+    getAdminArtisans(statusFilter === "all" ? "" : statusFilter)
+      .then((res) => {
+        if (active) setArtisans(res?.artisans || []);
+      })
+      .catch(() => {
+        if (active) toast.error("Unable to load artisans.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [statusFilter]);
 
   const handleStatusChange = async (id, nextStatus) => {

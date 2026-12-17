@@ -71,7 +71,6 @@ function Navbar() {
 
     const trimmed = searchText.trim();
     if (!trimmed) {
-      setSuggestions(null);
       return;
     }
 
@@ -282,7 +281,11 @@ function Navbar() {
                   type="search"
                   placeholder="Search handmade earrings, pottery, textiles, or artisans..."
                   value={searchText}
-                  onChange={(e) => setSearchText(e.target.value)}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setSearchText(nextVal);
+                    if (!nextVal.trim()) setSuggestions(null);
+                  }}
                   autoFocus
                   className="h-11 w-full rounded-sm border border-[#1E3557]/20 bg-[#F7F1E5] pl-10 pr-10 text-sm text-[#1E3557] focus:border-[#B85A3A] focus:outline-none"
                 />

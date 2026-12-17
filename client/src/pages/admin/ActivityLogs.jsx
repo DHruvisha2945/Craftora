@@ -23,7 +23,6 @@ function ActivityLogs() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     getAdminAuditLogs(page, 20)
       .then((res) => {
         if (active) {

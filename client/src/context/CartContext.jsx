@@ -105,12 +105,19 @@ export function CartProvider({ children }) {
   }, [isCustomer]);
 
   useEffect(() => {
-    if (isCustomer) {
-      refreshCart();
-    } else if (!user) {
-      setItems(readStorage(STORAGE_KEY));
-      setSavedForLater(readStorage(SAVED_STORAGE_KEY));
-    }
+    let active = true;
+    const syncOnAuthChange = async () => {
+      if (isCustomer) {
+        await refreshCart();
+      } else if (!user && active) {
+        setItems(readStorage(STORAGE_KEY));
+        setSavedForLater(readStorage(SAVED_STORAGE_KEY));
+      }
+    };
+    syncOnAuthChange();
+    return () => {
+      active = false;
+    };
   }, [isCustomer, user, refreshCart]);
 
   const addToCart = useCallback(

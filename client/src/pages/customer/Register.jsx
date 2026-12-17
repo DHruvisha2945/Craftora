@@ -58,7 +58,12 @@ function Register() {
 
     try {
       setLoading(true);
-      const { confirmPassword, ...registrationData } = form;
+      const registrationData = {
+        name: form.name,
+        email: form.email,
+        password: form.password,
+        role: form.role,
+      };
       await register(registrationData);
 
       if (form.role === "artisan") {

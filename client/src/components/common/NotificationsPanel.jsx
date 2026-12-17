@@ -18,21 +18,23 @@ function NotificationsPanel({ heading = "Notifications" }) {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
 
-  const load = async () => {
-    try {
-      setLoading(true);
-      const res = await getNotifications({ limit: 30 });
-      setNotifications(res?.notifications || []);
-      setUnreadCount(res?.unreadCount || 0);
-    } catch {
-      toast.error("Unable to fetch notifications.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    load();
+    let active = true;
+    getNotifications({ limit: 30 })
+      .then((res) => {
+        if (!active) return;
+        setNotifications(res?.notifications || []);
+        setUnreadCount(res?.unreadCount || 0);
+      })
+      .catch(() => {
+        if (active) toast.error("Unable to fetch notifications.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleMarkRead = async (id) => {
