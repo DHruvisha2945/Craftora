@@ -4,6 +4,7 @@ const Product = require("../models/productModel");
 const createNotification = require("../services/notificationService");
 const logAdminAction = require("../services/auditService");
 const { deriveOrderStatus } = require("../services/orderStatusService");
+const { runWithTransaction } = require("../services/transactionService");
 
 // ADMIN: GET ALL ORDERS
 const getAllOrdersAdmin = async (req, res) => {
@@ -217,8 +218,6 @@ const updatePaymentStatusAdmin = async (req, res) => {
 
 // ADMIN: UPDATE ORDER STATUS (OR CANCEL WITH STOCK RESTORE)
 const updateOrderStatusAdmin = async (req, res) => {
-  let session;
-
   try {
     const { id } = req.params;
     const rawStatus = req.body?.status || req.body?.orderStatus;
@@ -248,11 +247,11 @@ const updateOrderStatusAdmin = async (req, res) => {
       });
     }
 
-    session = await mongoose.startSession();
     let updatedOrder = null;
 
-    await session.withTransaction(async () => {
-      const order = await Order.findById(id).session(session);
+    await runWithTransaction(async (session) => {
+      const query = Order.findById(id);
+      const order = await (session ? query.session(session) : query);
       if (!order) {
         const err = new Error("Order not found");
         err.statusCode = 404;
@@ -271,7 +270,7 @@ const updateOrderStatusAdmin = async (req, res) => {
             await Product.updateOne(
               { _id: item.product },
               { $inc: { stock: item.quantity } },
-              { session }
+              session ? { session } : {}
             );
             item.cancellationReason = reason || "Cancelled by administrator";
           }
@@ -291,7 +290,7 @@ const updateOrderStatusAdmin = async (req, res) => {
         timestamp: new Date()
       });
 
-      await order.save({ session });
+      await order.save(session ? { session } : undefined);
       updatedOrder = order;
     });
 
@@ -324,10 +323,6 @@ const updateOrderStatusAdmin = async (req, res) => {
       success: false,
       message: error.statusCode ? error.message : "Unable to update order status"
     });
-  } finally {
-    if (session) {
-      await session.endSession();
-    }
   }
 };
 

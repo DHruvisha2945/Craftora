@@ -14,10 +14,13 @@ const {
   calculateShippingCharge,
   deriveOrderStatus
 } = require("../services/orderStatusService");
+const { runWithTransaction } = require("../services/transactionService");
+
+const applySession = (query, session) => (session ? query.session(session) : query);
 
 // PLACE UNIFIED MULTI-ARTISAN ORDER / CHECKOUT (COD FIRST)
 const placeOrder = async (req, res) => {
-  let session;
+  const deductedItems = [];
 
   try {
     const {
@@ -48,258 +51,274 @@ const placeOrder = async (req, res) => {
       });
     }
 
-    session = await mongoose.startSession();
     let createdOrder = null;
     let uniqueArtisanIds = [];
 
-    await session.withTransaction(async () => {
-      createdOrder = null;
-      uniqueArtisanIds = [];
+    await runWithTransaction(
+      async (session) => {
+        createdOrder = null;
+        uniqueArtisanIds = [];
+        deductedItems.length = 0;
 
-      // 1. RESOLVE DELIVERY ADDRESS
-      let resolvedAddress = null;
+        let resolvedAddress = null;
 
-      if (addressId) {
-        const saved = await Address.findOne({
-          _id: addressId,
-          customer: req.user._id
-        }).session(session);
-
-        if (!saved) {
-          const error = new Error("Delivery address not found");
-          error.statusCode = 404;
-          throw error;
-        }
-
-        resolvedAddress = {
-          fullName: saved.fullName,
-          phone: saved.phone,
-          addressLine: saved.addressLine,
-          landmark: saved.landmark || "",
-          city: saved.city,
-          state: saved.state,
-          pincode: saved.pincode,
-          country: saved.country || "India"
-        };
-      } else {
-        const {
-          fullName,
-          phone,
-          addressLine,
-          landmark = "",
-          city,
-          state,
-          pincode,
-          country = "India"
-        } = shippingAddress || {};
-
-        if (
-          !fullName?.trim() ||
-          !phone?.trim() ||
-          !addressLine?.trim() ||
-          !city?.trim() ||
-          !state?.trim() ||
-          !pincode?.trim()
-        ) {
-          const error = new Error("Please provide all required address details");
-          error.statusCode = 400;
-          throw error;
-        }
-
-        if (!/^[6-9]\d{9}$/.test(phone.trim())) {
-          const error = new Error("Enter a valid 10-digit mobile number");
-          error.statusCode = 400;
-          throw error;
-        }
-
-        if (!/^[1-9]\d{5}$/.test(pincode.trim())) {
-          const error = new Error("Enter a valid 6-digit pincode");
-          error.statusCode = 400;
-          throw error;
-        }
-
-        resolvedAddress = {
-          fullName: fullName.trim(),
-          phone: phone.trim(),
-          addressLine: addressLine.trim(),
-          landmark: String(landmark || "").trim(),
-          city: city.trim(),
-          state: state.trim(),
-          pincode: pincode.trim(),
-          country: String(country || "India").trim()
-        };
-
-        if (saveAddress) {
-          const existingCount = await Address.countDocuments({
-            customer: req.user._id
-          }).session(session);
-
-          await Address.create(
-            [
-              {
-                customer: req.user._id,
-                ...resolvedAddress,
-                isDefault: existingCount === 0
-              }
-            ],
-            { session }
+        if (addressId) {
+          const saved = await applySession(
+            Address.findOne({ _id: addressId, customer: req.user._id }),
+            session
           );
+
+          if (!saved) {
+            const error = new Error("Delivery address not found");
+            error.statusCode = 404;
+            throw error;
+          }
+
+          resolvedAddress = {
+            fullName: saved.fullName,
+            phone: saved.phone,
+            addressLine: saved.addressLine,
+            landmark: saved.landmark || "",
+            city: saved.city,
+            state: saved.state,
+            pincode: saved.pincode,
+            country: saved.country || "India"
+          };
+        } else {
+          const {
+            fullName,
+            phone,
+            addressLine,
+            landmark = "",
+            city,
+            state,
+            pincode,
+            country = "India"
+          } = shippingAddress || {};
+
+          if (
+            !fullName?.trim() ||
+            !phone?.trim() ||
+            !addressLine?.trim() ||
+            !city?.trim() ||
+            !state?.trim() ||
+            !pincode?.trim()
+          ) {
+            const error = new Error("Please provide all required address details");
+            error.statusCode = 400;
+            throw error;
+          }
+
+          if (!/^[6-9]\d{9}$/.test(phone.trim())) {
+            const error = new Error("Enter a valid 10-digit mobile number");
+            error.statusCode = 400;
+            throw error;
+          }
+
+          if (!/^[1-9]\d{5}$/.test(pincode.trim())) {
+            const error = new Error("Enter a valid 6-digit pincode");
+            error.statusCode = 400;
+            throw error;
+          }
+
+          resolvedAddress = {
+            fullName: fullName.trim(),
+            phone: phone.trim(),
+            addressLine: addressLine.trim(),
+            landmark: String(landmark || "").trim(),
+            city: city.trim(),
+            state: state.trim(),
+            pincode: pincode.trim(),
+            country: String(country || "India").trim()
+          };
+
+          if (saveAddress) {
+            const existingCount = await applySession(
+              Address.countDocuments({ customer: req.user._id }),
+              session
+            );
+
+            await Address.create(
+              [
+                {
+                  customer: req.user._id,
+                  ...resolvedAddress,
+                  isDefault: existingCount === 0
+                }
+              ],
+              session ? { session } : {}
+            );
+          }
         }
-      }
 
-      // 2. LOAD CUSTOMER CART
-      const cart = await Cart.findOne({
-        customer: req.user._id
-      }).session(session);
-
-      if (!cart || cart.items.length === 0) {
-        const error = new Error("Your cart is empty");
-        error.statusCode = 400;
-        throw error;
-      }
-
-      await cart.populate({
-        path: "items.product",
-        options: { session }
-      });
-
-      const orderItems = [];
-      let subtotal = 0;
-      const artisanIdSet = new Set();
-
-      // 3. VERIFY EVERY PRODUCT, CATEGORY, ARTISAN, AND STOCK
-      for (const cartItem of cart.items) {
-        const product = cartItem.product;
-
-        if (!product || !product.isActive) {
-          const error = new Error("One or more products in your bag are unavailable");
-          error.statusCode = 400;
-          throw error;
-        }
-
-        if (!Number.isInteger(cartItem.quantity) || cartItem.quantity < 1) {
-          const error = new Error("Invalid product quantity");
-          error.statusCode = 400;
-          throw error;
-        }
-
-        if (cartItem.quantity > product.stock) {
-          const error = new Error(
-            `Insufficient stock for ${product.name} (${product.stock} available)`
-          );
-          error.statusCode = 400;
-          throw error;
-        }
-
-        const category = await Category.findOne({
-          _id: product.category,
-          isActive: true
-        }).session(session);
-
-        if (!category) {
-          const error = new Error(`${product.name} is currently unavailable`);
-          error.statusCode = 400;
-          throw error;
-        }
-
-        const artisan = await User.findOne({
-          _id: product.artisan,
-          role: "artisan",
-          artisanStatus: "approved"
-        }).session(session);
-
-        if (!artisan) {
-          const error = new Error(`${product.name} is currently unavailable`);
-          error.statusCode = 400;
-          throw error;
-        }
-
-        const shopProfile = await ArtisanProfile.findOne({
-          artisan: artisan._id
-        })
-          .select("shopName")
-          .session(session);
-
-        // 4. ATOMICALLY DEDUCT STOCK
-        const updatedProduct = await Product.findOneAndUpdate(
-          {
-            _id: product._id,
-            isActive: true,
-            stock: { $gte: cartItem.quantity }
-          },
-          { $inc: { stock: -cartItem.quantity } },
-          { new: true, session }
+        const cart = await applySession(
+          Cart.findOne({ customer: req.user._id }),
+          session
         );
 
-        if (!updatedProduct) {
-          const error = new Error(
-            `${product.name} is no longer available in the requested quantity`
-          );
+        if (!cart || cart.items.length === 0) {
+          const error = new Error("Your cart is empty");
           error.statusCode = 400;
           throw error;
         }
 
-        const itemTotal = product.price * cartItem.quantity;
-        subtotal += itemTotal;
-        artisanIdSet.add(artisan._id.toString());
-
-        orderItems.push({
-          product: product._id,
-          artisan: artisan._id,
-          artisanName: shopProfile?.shopName || artisan.name,
-          productName: product.name,
-          productImage: product.images?.[0] || "",
-          price: product.price,
-          quantity: cartItem.quantity,
-          itemTotal,
-          itemStatus: "pending",
-          statusUpdatedAt: new Date()
+        await cart.populate({
+          path: "items.product",
+          options: session ? { session } : undefined
         });
-      }
 
-      uniqueArtisanIds = Array.from(artisanIdSet);
+        const orderItems = [];
+        let subtotal = 0;
+        const artisanIdSet = new Set();
 
-      const shippingCharge = calculateShippingCharge(subtotal);
-      const totalAmount = subtotal + shippingCharge;
+        for (const cartItem of cart.items) {
+          const product = cartItem.product;
 
-      const orderNumber = `ORD-${randomUUID().slice(0, 8).toUpperCase()}`;
-
-      const [newOrder] = await Order.create(
-        [
-          {
-            checkoutGroupId: randomUUID(),
-            orderNumber,
-            customer: req.user._id,
-            items: orderItems,
-            deliveryAddress: resolvedAddress,
-            subtotal,
-            shippingCharge,
-            discount: 0,
-            totalAmount,
-            paymentMethod: "cod",
-            paymentStatus: "pending",
-            orderStatus: "pending",
-            statusHistory: [
-              {
-                status: "pending",
-                note: "Order placed via Cash on Delivery",
-                updatedBy: req.user._id,
-                timestamp: new Date()
-              }
-            ]
+          if (!product || !product.isActive) {
+            const error = new Error("One or more products in your bag are unavailable");
+            error.statusCode = 400;
+            throw error;
           }
-        ],
-        { session }
-      );
 
-      createdOrder = newOrder;
+          if (!Number.isInteger(cartItem.quantity) || cartItem.quantity < 1) {
+            const error = new Error("Invalid product quantity");
+            error.statusCode = 400;
+            throw error;
+          }
 
-      // Clear active cart items only after order creation (preserve savedForLater)
-      cart.items = [];
-      await cart.save({ session });
-    });
+          if (cartItem.quantity > product.stock) {
+            const error = new Error(
+              `Insufficient stock for ${product.name} (${product.stock} available)`
+            );
+            error.statusCode = 400;
+            throw error;
+          }
 
-    // 5. NOTIFICATIONS AFTER COMMIT
+          const category = await applySession(
+            Category.findOne({ _id: product.category, isActive: true }),
+            session
+          );
+
+          if (!category) {
+            const error = new Error(`${product.name} is currently unavailable`);
+            error.statusCode = 400;
+            throw error;
+          }
+
+          const artisan = await applySession(
+            User.findOne({
+              _id: product.artisan,
+              role: "artisan",
+              artisanStatus: "approved"
+            }),
+            session
+          );
+
+          if (!artisan) {
+            const error = new Error(`${product.name} is currently unavailable`);
+            error.statusCode = 400;
+            throw error;
+          }
+
+          const shopProfile = await applySession(
+            ArtisanProfile.findOne({ artisan: artisan._id }).select("shopName"),
+            session
+          );
+
+          const updatedProduct = await Product.findOneAndUpdate(
+            {
+              _id: product._id,
+              isActive: true,
+              stock: { $gte: cartItem.quantity }
+            },
+            { $inc: { stock: -cartItem.quantity } },
+            { returnDocument: "after", ...(session ? { session } : {}) }
+          );
+
+          if (!updatedProduct) {
+            const error = new Error(
+              `${product.name} is no longer available in the requested quantity`
+            );
+            error.statusCode = 400;
+            throw error;
+          }
+
+          if (!session) {
+            deductedItems.push({
+              productId: product._id,
+              quantity: cartItem.quantity
+            });
+          }
+
+          const itemTotal = product.price * cartItem.quantity;
+          subtotal += itemTotal;
+          artisanIdSet.add(artisan._id.toString());
+
+          orderItems.push({
+            product: product._id,
+            artisan: artisan._id,
+            artisanName: shopProfile?.shopName || artisan.name,
+            productName: product.name,
+            productImage: product.images?.[0] || "",
+            price: product.price,
+            quantity: cartItem.quantity,
+            itemTotal,
+            itemStatus: "pending",
+            statusUpdatedAt: new Date()
+          });
+        }
+
+        uniqueArtisanIds = Array.from(artisanIdSet);
+
+        const shippingCharge = calculateShippingCharge(subtotal);
+        const totalAmount = subtotal + shippingCharge;
+        const orderNumber = `ORD-${randomUUID().slice(0, 8).toUpperCase()}`;
+
+        const [newOrder] = await Order.create(
+          [
+            {
+              checkoutGroupId: randomUUID(),
+              orderNumber,
+              customer: req.user._id,
+              items: orderItems,
+              deliveryAddress: resolvedAddress,
+              subtotal,
+              shippingCharge,
+              discount: 0,
+              totalAmount,
+              paymentMethod: "cod",
+              paymentStatus: "pending",
+              orderStatus: "pending",
+              statusHistory: [
+                {
+                  status: "pending",
+                  note: "Order placed via Cash on Delivery",
+                  updatedBy: req.user._id,
+                  timestamp: new Date()
+                }
+              ]
+            }
+          ],
+          session ? { session } : {}
+        );
+
+        createdOrder = newOrder;
+
+        cart.items = [];
+        await cart.save(session ? { session } : undefined);
+      },
+      {
+        onFallbackRollback: async () => {
+          for (const d of deductedItems) {
+            await Product.updateOne(
+              { _id: d.productId },
+              { $inc: { stock: d.quantity } }
+            );
+          }
+        }
+      }
+    );
+
     const admins = await User.find({ role: "admin" }).select("_id");
 
     const notificationTasks = [
@@ -348,10 +367,6 @@ const placeOrder = async (req, res) => {
       success: false,
       message: error.statusCode ? error.message : "Unable to place order"
     });
-  } finally {
-    if (session) {
-      await session.endSession();
-    }
   }
 };
 
@@ -418,10 +433,8 @@ const getOrderDetails = async (req, res) => {
   }
 };
 
-// CUSTOMER: CANCEL ORDER (ONLY WHEN NO ITEM IS PROCESSING/SHIPPED/DELIVERED)
+// CUSTOMER: CANCEL ORDER
 const cancelMyOrder = async (req, res) => {
-  let session;
-
   try {
     const { id } = req.params;
     const { reason = "Cancelled by customer" } = req.body || {};
@@ -433,15 +446,14 @@ const cancelMyOrder = async (req, res) => {
       });
     }
 
-    session = await mongoose.startSession();
     let updatedOrder = null;
     let notifiedArtisans = [];
 
-    await session.withTransaction(async () => {
-      const order = await Order.findOne({
-        _id: id,
-        customer: req.user._id
-      }).session(session);
+    await runWithTransaction(async (session) => {
+      const order = await applySession(
+        Order.findOne({ _id: id, customer: req.user._id }),
+        session
+      );
 
       if (!order) {
         const error = new Error("Order not found");
@@ -474,10 +486,11 @@ const cancelMyOrder = async (req, res) => {
           await Product.updateOne(
             { _id: item.product },
             { $inc: { stock: item.quantity } },
-            { session }
+            session ? { session } : {}
           );
           item.itemStatus = "cancelled";
-          item.cancellationReason = String(reason).trim() || "Cancelled by customer";
+          item.cancellationReason =
+            String(reason).trim() || "Cancelled by customer";
           item.statusUpdatedAt = new Date();
           artisanIds.add(item.artisan.toString());
         }
@@ -494,7 +507,7 @@ const cancelMyOrder = async (req, res) => {
         timestamp: new Date()
       });
 
-      await order.save({ session });
+      await order.save(session ? { session } : undefined);
       updatedOrder = order;
     });
 
@@ -528,10 +541,6 @@ const cancelMyOrder = async (req, res) => {
       success: false,
       message: error.statusCode ? error.message : "Unable to cancel order"
     });
-  } finally {
-    if (session) {
-      await session.endSession();
-    }
   }
 };
 

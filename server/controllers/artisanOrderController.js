@@ -5,6 +5,7 @@ const Product = require("../models/productModel");
 const ArtisanProfile = require("../models/artisanProfileModel");
 const createNotification = require("../services/notificationService");
 const { deriveOrderStatus } = require("../services/orderStatusService");
+const { runWithTransaction } = require("../services/transactionService");
 
 // Filter order items to ONLY those belonging to this artisan
 const projectOrderForArtisan = (orderDoc, artisanId) => {
@@ -187,8 +188,6 @@ const getArtisanOrderDetails = async (req, res) => {
 
 // UPDATE ONLY THIS ARTISAN'S ITEMS' FULFILLMENT STATUS
 const updateArtisanOrderStatus = async (req, res) => {
-  let session;
-
   try {
     const { id } = req.params;
     const rawStatus = req.body?.status || req.body?.orderStatus;
@@ -233,14 +232,11 @@ const updateArtisanOrderStatus = async (req, res) => {
       });
     }
 
-    session = await mongoose.startSession();
     let updatedOrder = null;
 
-    await session.withTransaction(async () => {
-      const order = await Order.findOne({
-        _id: id,
-        "items.artisan": req.user._id
-      }).session(session);
+    await runWithTransaction(async (session) => {
+      const query = Order.findOne({ _id: id, "items.artisan": req.user._id });
+      const order = await (session ? query.session(session) : query);
 
       if (!order) {
         const error = new Error("Order not found");
@@ -277,7 +273,7 @@ const updateArtisanOrderStatus = async (req, res) => {
           await Product.updateOne(
             { _id: item.product },
             { $inc: { stock: item.quantity } },
-            { session }
+            session ? { session } : {}
           );
           item.cancellationReason = reason;
         }
@@ -293,7 +289,6 @@ const updateArtisanOrderStatus = async (req, res) => {
         throw error;
       }
 
-      // Recompute order-level status without overwriting other artisans' items
       order.orderStatus = deriveOrderStatus(order.items);
       order.statusHistory.push({
         status: order.orderStatus,
@@ -302,7 +297,7 @@ const updateArtisanOrderStatus = async (req, res) => {
         timestamp: new Date()
       });
 
-      await order.save({ session });
+      await order.save(session ? { session } : undefined);
       updatedOrder = order;
     });
 
@@ -350,10 +345,6 @@ const updateArtisanOrderStatus = async (req, res) => {
       success: false,
       message: error.statusCode ? error.message : "Unable to update order status"
     });
-  } finally {
-    if (session) {
-      await session.endSession();
-    }
   }
 };
 
