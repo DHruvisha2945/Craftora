@@ -213,14 +213,17 @@ const createProduct = async (req, res) => {
     }
 
     uploadedImages = await uploadProductImages(req.files);
+    const imageUrls = uploadedImages.map((image) => image.url);
 
     const product = await Product.create({
       name: name.trim(),
+      slug: normalizeSlug(name.trim()),
       shortDescription:
         typeof shortDescription === "string" ? shortDescription.trim() : "",
       description: description.trim(),
       price: productPrice,
-      images: uploadedImages.map((image) => image.url),
+      mainImage: imageUrls[0] || "",
+      images: imageUrls,
       imagePublicIds: uploadedImages.map((image) => image.publicId),
       category,
       artisan: req.user._id,
@@ -752,6 +755,9 @@ const updateProduct = async (req, res) => {
 
     if (uploadedImages.length > 0) {
       product.images.push(...uploadedImages.map((image) => image.url));
+      if (!product.mainImage) {
+        product.mainImage = product.images[0] || "";
+      }
       product.imagePublicIds.push(
         ...uploadedImages.map((image) => image.publicId)
       );
@@ -884,17 +890,11 @@ const getProductDetails = async (req, res) => {
   try {
     const { id } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid product ID"
-      });
-    }
+    const queryFilter = mongoose.Types.ObjectId.isValid(id)
+      ? { _id: id, isActive: true }
+      : { slug: normalizeSlug(id), isActive: true };
 
-    const product = await Product.findOne({
-      _id: id,
-      isActive: true
-    })
+    const product = await Product.findOne(queryFilter)
       .populate("category", "name description")
       .populate("artisan", "name role artisanStatus");
 

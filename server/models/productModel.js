@@ -8,6 +8,13 @@ const productSchema = new mongoose.Schema(
       trim: true
     },
 
+    slug: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      index: true
+    },
+
     shortDescription: {
       type: String,
       trim: true,
@@ -26,7 +33,13 @@ const productSchema = new mongoose.Schema(
       min: 0
     },
 
-    // Image URLs used by the frontend
+    // Primary product photograph
+    mainImage: {
+      type: String,
+      default: ""
+    },
+
+    // Full product gallery URLs (mainImage + additional perspectives)
     images: {
       type: [String],
       default: []
