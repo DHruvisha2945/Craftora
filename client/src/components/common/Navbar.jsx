@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
@@ -126,9 +127,9 @@ function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#1E3557]/12 bg-[#F7F1E5]/95 backdrop-blur-sm">
-      <div className="bg-[#1E3557] px-4 py-2 text-center font-montserrat text-[10px] font-medium uppercase tracking-[0.18em] text-[#F7F1E5]">
-        Made by hand. Meant to be cherished. &nbsp;·&nbsp; Complimentary shipping above ₹1,499
-      </div>
+
+      {/* ANNOUNCEMENT BAR - TEXT REMOVED */}
+      <div className="bg-[#1E3557] px-4 py-2"></div>
 
       <div className="mx-auto flex min-h-[76px] w-[min(1360px,94%)] items-center justify-between gap-4">
         <button
@@ -278,6 +279,8 @@ function Navbar() {
               <div className="relative flex-1">
                 <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#1E3557]/55" />
                 <input
+                  id="productSearch"
+                  name="productSearch"
                   type="search"
                   placeholder="Search handmade earrings, pottery, textiles, or artisans..."
                   value={searchText}

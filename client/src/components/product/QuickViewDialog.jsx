@@ -20,7 +20,7 @@ export function QuickViewDialog({ product, open, onOpenChange }) {
   if (!product) return null;
 
   const productId = product._id || product.id;
-  const image = product.images?.[0] || product.image || "";
+  const image = product.mainImage || product.images?.[0] || product.image || "";
   const categoryName =
     typeof product.category === "object"
       ? product.category?.name
