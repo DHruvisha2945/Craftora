@@ -26,13 +26,20 @@ const publicEngagementRoutes = require("./routes/publicEngagementRoutes");
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+app.set("trust proxy", 1);
+
+const clientOrigins = (process.env.CLIENT_URL || "")
+  .split(",")
+  .map((url) => url.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
 const allowedOrigins = [
-  process.env.CLIENT_URL,
+  ...clientOrigins,
   "http://localhost:5173",
   "http://localhost:5174",
   "http://127.0.0.1:5173",
   "http://127.0.0.1:5174"
-].filter(Boolean);
+];
 
 // ===============================
 // SECURITY & PARSING MIDDLEWARE
@@ -73,6 +80,16 @@ app.get("/api/health", (req, res) => {
     success: true,
     message: "Craftora API is working!"
   });
+});
+
+// Ensure database connection is established for serverless/API requests
+app.use("/api", async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    next(error);
+  }
 });
 
 // ===============================
@@ -162,4 +179,8 @@ const startServer = async () => {
   }
 };
 
-startServer();
+if (require.main === module && !process.env.VERCEL) {
+  startServer();
+}
+
+module.exports = app;
